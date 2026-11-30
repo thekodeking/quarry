@@ -1,0 +1,58 @@
+# Maintainer: Krishna <https://github.com/thekodeking/quarry>
+pkgname=quarry
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Desktop SQL client for working with databases"
+arch=('x86_64' 'aarch64')
+url="https://github.com/thekodeking/quarry"
+license=('GPL-3.0-or-later')
+depends=(
+  'alsa-lib'
+  'dbus'
+  'fontconfig'
+  'freetype2'
+  'libx11'
+  'libxcb'
+  'libxkbcommon'
+  'libxkbcommon-x11'
+  'vulkan-icd-loader'
+  'wayland'
+)
+makedepends=(
+  'cargo'
+  'pkgconf'
+  'vulkan-headers'
+)
+optdepends=(
+  'gnome-keyring: Secret Service credential storage'
+  'kwallet: KDE Wallet credential storage'
+)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release -p quarry-app
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 "target/release/quarry" "$pkgdir/usr/bin/quarry"
+  install -Dm644 "packaging/linux/quarry.desktop" "$pkgdir/usr/share/applications/quarry.desktop"
+
+  for size in 16 32 128 256 512; do
+    install -Dm644 "assets/icon/quarry-${size}.png" \
+      "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/quarry.png"
+  done
+  install -Dm644 "assets/icon/quarry.svg" \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/quarry.svg"
+  install -Dm644 "LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
