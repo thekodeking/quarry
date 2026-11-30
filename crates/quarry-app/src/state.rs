@@ -150,6 +150,7 @@ impl VimMode {
     }
 }
 
+#[allow(dead_code)]
 #[derive(Clone)]
 pub struct ResultPane {
     pub id: String,

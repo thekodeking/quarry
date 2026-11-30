@@ -38,6 +38,7 @@ pub use analytics::*;
 pub use editing::{Fetch, PageTo};
 
 /// Formats a cell value lazily for the value inspector, capping pretty-printing at 256 KB.
+#[allow(dead_code)]
 pub fn format_cell_preview(raw: &str) -> (String, &'static str) {
     if raw.len() > 256 * 1024 {
         return (

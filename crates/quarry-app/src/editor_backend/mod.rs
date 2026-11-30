@@ -6,6 +6,8 @@
 //! Architecture (SumTree-backed rope, layered DisplayMap, and incremental Tree-sitter)
 //! is inspired by Zed (<https://github.com/zed-industries/zed>, GPL-3.0-or-later).
 
+#![allow(dead_code, unused_imports)]
+
 pub mod buffer;
 pub mod display_map;
 pub mod gutter;
