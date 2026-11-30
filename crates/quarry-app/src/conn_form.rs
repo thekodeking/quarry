@@ -419,6 +419,56 @@ impl QuarryWindow {
         );
     }
 
+    pub(crate) fn export_connections(&mut self, cx: &mut Context<Self>) {
+        if self.state.saved_connections.is_empty() {
+            self.toast("No saved connections to export", false, cx);
+            return;
+        }
+        match connections::export_sanitized_profiles(&self.state.saved_connections) {
+            Ok(json) => {
+                let count = self.state.saved_connections.len();
+                cx.write_to_clipboard(ClipboardItem::new_string(json));
+                self.toast(
+                    format!("Exported {count} sanitized connection(s) to clipboard (passwords stripped)"),
+                    false,
+                    cx,
+                );
+            }
+            Err(e) => self.toast(format!("Export failed: {e}"), true, cx),
+        }
+    }
+
+    pub(crate) fn import_connections(&mut self, cx: &mut Context<Self>) {
+        let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) else {
+            self.toast(
+                "Clipboard is empty — copy exported connection JSON first",
+                true,
+                cx,
+            );
+            return;
+        };
+        match connections::import_sanitized_profiles(&text) {
+            Ok(imported) if imported.is_empty() => {
+                self.toast("No connections found in clipboard JSON", false, cx);
+            }
+            Ok(imported) => {
+                let count = imported.len();
+                self.state.saved_connections.extend(imported);
+                if let Err(e) = connections::save(&self.state.saved_connections) {
+                    self.toast(format!("Imported, but failed to save: {e}"), true, cx);
+                } else {
+                    self.toast(
+                        format!("Imported {count} connection(s) — add passwords when connecting"),
+                        false,
+                        cx,
+                    );
+                }
+                cx.notify();
+            }
+            Err(e) => self.toast(format!("Import failed: {e}"), true, cx),
+        }
+    }
+
     /// Fetches Oracle's client library (only when asked from the connect form), then connects again
     pub(crate) fn download_oracle_client(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.state.add_conn_feedback = Some(("Downloading Oracle client…".to_string(), false));

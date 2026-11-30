@@ -564,6 +564,22 @@ impl Sidebar {
                             this.open_add_conn(window, cx)
                         })),
                 )
+                .child(
+                    zbutton("sidebar-export-conns")
+                        .icon(IconName::Upload)
+                        .ghost()
+                        .xsmall()
+                        .tooltip("Export connections (sanitized JSON to clipboard)")
+                        .on_click(cx.listener(|this, _, _, cx| this.export_connections(cx))),
+                )
+                .child(
+                    zbutton("sidebar-import-conns")
+                        .icon(IconName::Download)
+                        .ghost()
+                        .xsmall()
+                        .tooltip("Import connections (from clipboard JSON)")
+                        .on_click(cx.listener(|this, _, _, cx| this.import_connections(cx))),
+                )
                 .when(state.session.is_some(), |d| {
                     d.child(
                         zbutton("sidebar-refresh-schema")

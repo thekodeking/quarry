@@ -253,11 +253,20 @@ pub fn export_sanitized_profiles(profiles: &[ConnectionProfile]) -> Result<Strin
     serde_json::to_string_pretty(&sanitized).map_err(|e| e.to_string())
 }
 
-/// Imports connection profiles from sanitized JSON.
+/// Imports connection profiles from sanitized JSON, assigning fresh IDs and stripping any secrets.
 pub fn import_sanitized_profiles(json: &str) -> Result<Vec<ConnectionProfile>, String> {
-    serde_json::from_str(json).map_err(|e| e.to_string())
+    let mut profiles: Vec<ConnectionProfile> =
+        serde_json::from_str(json).map_err(|e| e.to_string())?;
+    for p in &mut profiles {
+        p.id = uuid::Uuid::new_v4().to_string();
+        if let Some(driver) = p.driver() {
+            p.path_or_url = driver.take_secret(&p.path_or_url).0;
+        }
+    }
+    Ok(profiles)
 }
 
+#[allow(dead_code)]
 pub fn with_secret(profile: &ConnectionProfile) -> String {
     try_with_secret(profile).unwrap_or_else(|_| profile.path_or_url.clone())
 }
@@ -355,5 +364,27 @@ mod tests {
         assert!(serde_json::to_string(&list[1])
             .unwrap()
             .contains(r#""driver":"postgres""#));
+    }
+
+    #[test]
+    fn export_and_import_sanitized_profiles_strips_secrets_and_assigns_fresh_ids() {
+        let profiles = vec![p(
+            "prod",
+            "postgres",
+            "postgres://alice:supersecret@db.internal:5432/app",
+        )];
+        let json = super::export_sanitized_profiles(&profiles).unwrap();
+        assert!(!json.contains("supersecret"));
+
+        let imported = super::import_sanitized_profiles(&json).unwrap();
+        assert_eq!(imported.len(), 1);
+        assert_eq!(imported[0].name, "prod");
+        assert_ne!(imported[0].id, profiles[0].id);
+        assert!(!imported[0].path_or_url.contains("supersecret"));
+    }
+
+    #[test]
+    fn import_sanitized_profiles_rejects_invalid_json() {
+        assert!(super::import_sanitized_profiles("not json").is_err());
     }
 }

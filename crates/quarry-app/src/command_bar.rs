@@ -127,6 +127,8 @@ const COMMANDS: &[(&str, &str, &str)] = &[
     ("action:import", "Import Data (CSV, JSON)…", ""),
     ("action:dump", "Dump Database to SQL…", ""),
     ("action:add_conn", "New Connection…", "⇧⌘N"),
+    ("action:export_connections", "Export Connections (Sanitized JSON)", ""),
+    ("action:import_connections", "Import Connections (from Clipboard)", ""),
     ("action:toggle_tx", "Toggle Manual Commit", ""),
     ("action:commit_tx", "Commit Transaction", ""),
     ("action:rollback_tx", "Roll Back Transaction", ""),
