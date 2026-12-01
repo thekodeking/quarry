@@ -40,7 +40,7 @@ impl Sidebar {
             _ => None,
         });
 
-        let icon = |name: IconName, color: Rgba| Icon::new(name).xsmall().text_color(color);
+        let icon = |name: IconName, color: Rgba| Icon::new(name).small().text_color(color);
         let row = |id: ElementId, depth: f32| {
             let mut d = h_flex()
                 .id(id)
@@ -556,36 +556,20 @@ impl Sidebar {
                 .gap_0p5()
                 .child(
                     zbutton("sidebar-add-conn")
-                        .icon(IconName::Plus)
+                        .icon(IconName::Server)
                         .ghost()
-                        .xsmall()
+                        .small()
                         .tooltip(format_keys("New connection (⇧⌘N)"))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.open_add_conn(window, cx)
                         })),
-                )
-                .child(
-                    zbutton("sidebar-export-conns")
-                        .icon(IconName::Upload)
-                        .ghost()
-                        .xsmall()
-                        .tooltip("Export connections (sanitized JSON to clipboard)")
-                        .on_click(cx.listener(|this, _, _, cx| this.export_connections(cx))),
-                )
-                .child(
-                    zbutton("sidebar-import-conns")
-                        .icon(IconName::Download)
-                        .ghost()
-                        .xsmall()
-                        .tooltip("Import connections (from clipboard JSON)")
-                        .on_click(cx.listener(|this, _, _, cx| this.import_connections(cx))),
                 )
                 .when(state.session.is_some(), |d| {
                     d.child(
                         zbutton("sidebar-refresh-schema")
                             .icon(IconName::RefreshCw)
                             .ghost()
-                            .xsmall()
+                            .small()
                             .tooltip("Refresh schema")
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.refresh_catalog(window, cx)
@@ -593,10 +577,13 @@ impl Sidebar {
                     )
                 })
                 .child(
+                    div().w(px(1.)).h(px(12.)).mx_0p5().bg(theme.border),
+                )
+                .child(
                     zbutton("sidebar-collapse-all")
-                        .icon(IconName::Minus)
+                        .icon(IconName::ChevronsUp)
                         .ghost()
-                        .xsmall()
+                        .small()
                         .tooltip("Collapse all")
                         .on_click(cx.listener(|this, _, _, cx| this.collapse_sidebar_all(cx))),
                 )

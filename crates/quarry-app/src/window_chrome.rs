@@ -595,7 +595,7 @@ impl QuarryWindow {
                         .when_some(env_color, |d, c| {
                             d.child(div().size(px(6.0)).rounded_full().bg(c).flex_shrink_0())
                         })
-                        .child(Icon::new(icon).xsmall().text_color(if is_active { t.accent } else { t.text_muted }))
+                        .child(Icon::new(icon).small().text_color(if is_active { t.accent } else { t.text_muted }))
                         .child(
                             div()
                                 .text_sm()
@@ -629,7 +629,7 @@ impl QuarryWindow {
                                                     IconName::Columns2
                                                 },
                                             )
-                                            .size(px(10.0)),
+                                            .size(px(12.0)),
                                         ),
                                 )
                             },
@@ -780,7 +780,7 @@ impl QuarryWindow {
                     }),
                 )
             })
-            .child(Icon::new(icon).xsmall().text_color(if is_active {
+            .child(Icon::new(icon).small().text_color(if is_active {
                 t.accent
             } else {
                 t.text_muted

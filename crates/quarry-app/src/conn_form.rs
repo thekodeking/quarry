@@ -419,6 +419,7 @@ impl QuarryWindow {
         );
     }
 
+    #[allow(dead_code)]
     pub(crate) fn export_connections(&mut self, cx: &mut Context<Self>) {
         if self.state.saved_connections.is_empty() {
             self.toast("No saved connections to export", false, cx);
@@ -438,6 +439,7 @@ impl QuarryWindow {
         }
     }
 
+    #[allow(dead_code)]
     pub(crate) fn import_connections(&mut self, cx: &mut Context<Self>) {
         let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) else {
             self.toast(

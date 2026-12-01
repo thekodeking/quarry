@@ -239,6 +239,7 @@ pub fn ssh_secret(id: &str) -> Option<String> {
 
 /// Returns the connection string with its keychain password restored (if one is stored).
 /// Exports connection profiles as sanitized JSON (passwords stripped) for sharing.
+#[allow(dead_code)]
 pub fn export_sanitized_profiles(profiles: &[ConnectionProfile]) -> Result<String, String> {
     let sanitized: Vec<ConnectionProfile> = profiles
         .iter()
@@ -254,6 +255,7 @@ pub fn export_sanitized_profiles(profiles: &[ConnectionProfile]) -> Result<Strin
 }
 
 /// Imports connection profiles from sanitized JSON, assigning fresh IDs and stripping any secrets.
+#[allow(dead_code)]
 pub fn import_sanitized_profiles(json: &str) -> Result<Vec<ConnectionProfile>, String> {
     let mut profiles: Vec<ConnectionProfile> =
         serde_json::from_str(json).map_err(|e| e.to_string())?;

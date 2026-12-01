@@ -182,10 +182,6 @@ impl QuarryWindow {
             self.open_compare_menu(window, cx);
         } else if action_id == "action:add_conn" {
             self.open_add_conn(window, cx);
-        } else if action_id == "action:export_connections" {
-            self.export_connections(cx);
-        } else if action_id == "action:import_connections" {
-            self.import_connections(cx);
         } else if action_id == "action:toggle_sidebar" {
             self.toggle_sidebar(&ToggleSidebar, window, cx);
         } else if action_id == "action:explain" {
