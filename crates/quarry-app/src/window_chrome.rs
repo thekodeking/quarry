@@ -4,14 +4,12 @@
 //! The window frame around the tabs: title bar, tab strip and the centre area
 
 use super::*;
-#[cfg(not(target_os = "macos"))]
 use gpui::component::{
     Sizable as _,
     button::{Button, ButtonVariants as _},
     menu::DropdownMenu as _,
 };
 
-#[cfg(not(target_os = "macos"))]
 fn append_menu_item(
     menu: gpui::component::menu::PopupMenu,
     item: &gpui::OwnedMenuItem,
