@@ -15,6 +15,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
 <style>
 /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
 /* Hallmark · genre: modern-minimal · macrostructure: workbench · theme: cobalt-dark · nav: N5 · footer: Ft2 · slop: pass (42–45) · contrast: pass (40–41) */
@@ -189,21 +191,42 @@ code, kbd, pre {
 
 .nav-gh {
   display: inline-flex;
-  align-items: center;
-  gap: var(--space-2xs);
-  padding: 8px 10px;
+  align-items: stretch;
+  height: 32px;
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
-  font-size: 14px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--color-ink-2);
-  transition: color var(--transition-fast), background-color var(--transition-fast);
+  transition: color var(--transition-fast), border-color var(--transition-fast);
 }
 
+.nav-gh-main,
 .nav-gh-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 10px;
+}
+
+.nav-gh i { font-size: 16px; }
+
+.nav-gh-count {
+  border-inline-start: 1px solid var(--color-border-strong);
+  background-color: var(--color-paper-2);
   font-family: var(--font-mono);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: var(--color-muted);
+  color: var(--color-ink);
 }
+
+.nav-gh-count i {
+  font-size: 13px;
+  color: var(--color-status-warn);
+}
+
+.nav-gh-count[hidden] { display: none; }
 
 .nav-links a[aria-current] {
   color: var(--color-ink);
@@ -211,9 +234,15 @@ code, kbd, pre {
 }
 
 @media (hover: hover) {
-  .nav-links a:hover,
+  .nav-links a:hover {
+    color: var(--color-ink);
+    background-color: rgba(255, 255, 255, 0.06);
+  }
   .nav-gh:hover {
     color: var(--color-ink);
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+  .nav-gh:hover .nav-gh-main {
     background-color: rgba(255, 255, 255, 0.06);
   }
 }
@@ -712,29 +741,96 @@ h2 {
   align-items: center;
 }
 
-.dl-arch-select {
+.dl-os h3 {
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
-  margin-top: var(--space-xs);
-  color: var(--color-ink-2);
-  font-size: 12px;
+  gap: var(--space-2xs);
 }
 
-.dl-arch-select select {
-  min-height: 32px;
-  padding: 4px 28px 4px 10px;
+.dl-os-icon {
+  font-size: 20px;
+  color: var(--color-ink);
+}
+
+.btn i { font-size: 15px; }
+
+.dl-arch {
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.dl-arch legend {
+  padding: 0;
+  margin-bottom: var(--space-2xs);
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.dl-arch-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  font: 500 12px var(--font-body);
+  background-color: var(--color-paper-2);
 }
 
-.dl-arch-select select:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
+.dl-arch-seg input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
 }
+
+.dl-arch-seg span {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 6px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: var(--radius-xs);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-ink-2);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.dl-arch-seg span i {
+  grid-row: span 2;
+  font-size: 16px;
+}
+
+.dl-arch-seg small {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--color-muted);
+}
+
+.dl-arch-seg input:checked + span {
+  background-color: var(--color-paper-elevated);
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+
+.dl-arch-seg input:focus-visible + span {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .dl-arch-seg span:hover { color: var(--color-ink); }
+}
+
+.dl-arch-hint {
+  margin: var(--space-2xs) 0 0;
+  font-size: 12px !important;
+  color: var(--color-muted) !important;
+}
+
+.dl-arch-hint code { font-size: 11.5px; color: var(--color-ink-2); }
 
 .dl-file {
   display: flex;
@@ -1071,9 +1167,8 @@ footer {
 
     <div class="nav-actions">
       <a class="nav-gh" href="https://github.com/thekodeking/quarry" target="_blank" rel="noopener noreferrer">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-        <span class="nav-gh-text">GitHub</span>
-        <span class="nav-gh-count" id="github-star-count" hidden><span class="visually-hidden">, stars: </span><span id="star-number"></span></span>
+        <span class="nav-gh-main"><i class="ph ph-github-logo" aria-hidden="true"></i><span class="nav-gh-text">Star</span></span>
+        <span class="nav-gh-count" id="github-star-count" hidden><i class="ph-fill ph-star" aria-hidden="true"></i><span class="visually-hidden">, stars: </span><span id="star-number"></span></span>
       </a>
       <a class="btn btn-sm" href="#download">Download</a>
     </div>
@@ -1108,7 +1203,7 @@ footer {
 
     <!-- Central Workbench Screenshot Frame -->
     <div class="reveal-load hero-shot" style="--i: 5">
-      <img src="screenshot.png" alt="Quarry with a query open in the editor, its results grid below and live aggregates for the selected cells" width="1552" height="1012" fetchpriority="high">
+      <img src="screenshot.png" alt="Quarry with a query open in the editor, its results grid below and live aggregates for the selected cells" width="1648" height="1186" fetchpriority="high">
     </div>
   </section>
 
@@ -1133,11 +1228,11 @@ footer {
 
       <article class="tour-card">
         <button class="tour-preview" type="button" aria-label="Enlarge screenshot: Command palette" data-src="screenshot-command-bar.png" data-alt="Command bar searching tables by name">
-          <img style="--w: 460px" src="tour-command-bar.png" alt="Command bar searching tables by name" loading="lazy">
+          <img style="--w: 520px" src="tour-command-bar.png" alt="Command bar searching tables by name" loading="lazy">
         </button>
         <div class="tour-info">
           <h3>Command Bar</h3>
-          <p>Fuzzy-search any table, saved query, active connection, or editor capability with ⌘K without taking your hands off the keyboard.</p>
+          <p>Fuzzy-search tables, columns, saved queries and commands with ⌘K. Tab narrows to one kind, so your hands never leave the keyboard.</p>
         </div>
       </article>
 
@@ -1230,25 +1325,27 @@ footer {
     <ul class="dl-list" data-reveal>
       <li class="dl-row" data-os="linux">
         <div class="dl-os">
-          <h3>Linux <span class="dl-yours" hidden>Your system</span></h3>
-          <label class="dl-arch-select">Architecture
-            <select id="linux-arch-select" aria-label="Linux architecture">
-              <option value="x86_64">x86_64 (AMD64)</option>
-              <option value="aarch64">ARM64 (aarch64)</option>
-            </select>
-          </label>
+          <h3><i class="ph-fill ph-linux-logo dl-os-icon" aria-hidden="true"></i>Linux <span class="dl-yours" hidden>Your system</span></h3>
+          <fieldset class="dl-arch">
+            <legend>Your processor</legend>
+            <div class="dl-arch-seg">
+              <label><input type="radio" name="linux-arch" value="x86_64"><span><i class="ph ph-cpu" aria-hidden="true"></i>Intel / AMD<small>x86_64</small></span></label>
+              <label><input type="radio" name="linux-arch" value="aarch64"><span><i class="ph ph-circuitry" aria-hidden="true"></i>ARM<small>aarch64</small></span></label>
+            </div>
+            <p class="dl-arch-hint">Not sure? Run <code>uname -m</code> in a terminal.</p>
+          </fieldset>
         </div>
         <div class="dl-files">
           <div class="dl-file" data-asset-ext=".deb">
-            <a class="btn" href="https://github.com/thekodeking/quarry/releases" target="_blank" rel="noopener noreferrer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Download .deb</a>
+            <a class="btn" href="https://github.com/thekodeking/quarry/releases" target="_blank" rel="noopener noreferrer"><i class="ph ph-download-simple" aria-hidden="true"></i> Download .deb</a>
             <span class="dl-meta">Debian, Ubuntu <span class="dl-size"></span></span>
           </div>
           <div class="dl-file" data-asset-ext=".AppImage">
-            <a class="btn" href="https://github.com/thekodeking/quarry/releases" target="_blank" rel="noopener noreferrer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Download AppImage</a>
+            <a class="btn" href="https://github.com/thekodeking/quarry/releases" target="_blank" rel="noopener noreferrer"><i class="ph ph-download-simple" aria-hidden="true"></i> Download AppImage</a>
             <span class="dl-meta">Any distribution <span class="dl-size"></span></span>
           </div>
           <div class="dl-file" data-asset-ext=".rpm">
-            <a class="btn" href="https://github.com/thekodeking/quarry/releases" target="_blank" rel="noopener noreferrer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Download .rpm</a>
+            <a class="btn" href="https://github.com/thekodeking/quarry/releases" target="_blank" rel="noopener noreferrer"><i class="ph ph-download-simple" aria-hidden="true"></i> Download .rpm</a>
             <span class="dl-meta">Fedora, RHEL <span class="dl-size"></span></span>
           </div>
           <p class="dl-note">Make the AppImage executable before running it: <code>chmod +x Quarry*.AppImage</code></p>
@@ -1257,12 +1354,12 @@ footer {
       </li>
       <li class="dl-row" data-os="windows">
         <div class="dl-os">
-          <h3>Windows <span class="dl-yours" hidden>Your system</span></h3>
+          <h3><i class="ph-fill ph-windows-logo dl-os-icon" aria-hidden="true"></i>Windows <span class="dl-yours" hidden>Your system</span></h3>
           <p>64-bit, Windows 10 and 11</p>
         </div>
         <div class="dl-files">
           <div class="dl-file" data-asset-ext=".exe">
-            <a class="btn" href="https://github.com/thekodeking/quarry/releases" target="_blank" rel="noopener noreferrer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Download installer</a>
+            <a class="btn" href="https://github.com/thekodeking/quarry/releases" target="_blank" rel="noopener noreferrer"><i class="ph ph-download-simple" aria-hidden="true"></i> Download installer</a>
             <span class="dl-meta">Setup wizard <span class="dl-size"></span></span>
           </div>
           <p class="dl-note">The installer isn't code-signed yet. If SmartScreen warns you, choose More info, then Run anyway.</p>
@@ -1271,12 +1368,12 @@ footer {
       </li>
       <li class="dl-row" data-os="mac">
         <div class="dl-os">
-          <h3>macOS <span class="dl-yours" hidden>Your system</span></h3>
+          <h3><i class="ph-fill ph-apple-logo dl-os-icon" aria-hidden="true"></i>macOS <span class="dl-yours" hidden>Your system</span></h3>
           <p>Apple silicon (M1 and later)</p>
         </div>
         <div class="dl-files">
           <div class="dl-file" data-asset-ext=".dmg">
-            <a class="btn" href="https://github.com/thekodeking/quarry/releases" target="_blank" rel="noopener noreferrer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Download .dmg</a>
+            <a class="btn" href="https://github.com/thekodeking/quarry/releases" target="_blank" rel="noopener noreferrer"><i class="ph ph-download-simple" aria-hidden="true"></i> Download .dmg</a>
             <span class="dl-meta">Drag to Applications <span class="dl-size"></span></span>
           </div>
           <p class="dl-note">The app isn't notarized yet, so macOS blocks the first launch. Open System Settings → Privacy &amp; Security, scroll to Security and click Open Anyway.</p>
@@ -1288,7 +1385,7 @@ cd quarry
 cargo install cargo-packager --locked
 scripts/package-macos.sh
 open dist/Quarry-*.dmg</code></pre>
-            <button class="btn btn-sm" id="copy-build-btn" type="button" aria-live="polite">Copy commands</button>
+            <button class="btn btn-sm" id="copy-build-btn" type="button" aria-live="polite"><i class="ph ph-copy" aria-hidden="true"></i><span>Copy commands</span></button>
           </div>
         </div>
       </li>
@@ -1370,7 +1467,7 @@ open dist/Quarry-*.dmg</code></pre>
   }
 
   const linuxRow = document.querySelector('.dl-row[data-os="linux"]');
-  const linuxArchSelect = document.getElementById('linux-arch-select');
+  const linuxArchInputs = document.querySelectorAll('input[name="linux-arch"]');
   const armDevice = /aarch64|arm64|armv8l/i.test(`${navigator.platform} ${navigator.userAgent}`)
     || (navigator.userAgentData?.architecture === 'arm' && navigator.userAgentData?.bitness === '64');
   let linuxArch = armDevice ? 'aarch64' : 'x86_64';
@@ -1378,7 +1475,7 @@ open dist/Quarry-*.dmg</code></pre>
 
   function setLinuxArch(arch) {
     linuxArch = arch;
-    linuxArchSelect.value = arch;
+    linuxArchInputs.forEach(i => { i.checked = i.value === arch; });
     if (releaseAssets.length) updateLinuxDownloads();
   }
 
@@ -1398,7 +1495,7 @@ open dist/Quarry-*.dmg</code></pre>
     linuxRow.querySelector('.dl-pending').hidden = foundAsset;
   }
 
-  linuxArchSelect.addEventListener('change', () => setLinuxArch(linuxArchSelect.value));
+  linuxArchInputs.forEach(i => i.addEventListener('change', () => setLinuxArch(i.value)));
   setLinuxArch(linuxArch);
 
   async function fetchLatestRelease() {
@@ -1440,9 +1537,9 @@ open dist/Quarry-*.dmg</code></pre>
   copyBtn.addEventListener('click', () => {
     const code = document.getElementById('build-instructions').innerText;
     navigator.clipboard.writeText(code).then(
-      () => { copyBtn.textContent = 'Copied'; },
-      () => { copyBtn.textContent = 'Copy failed: select the text instead'; }
-    ).finally(() => setTimeout(() => { copyBtn.textContent = 'Copy commands'; }, 2000));
+      () => { copyBtn.lastChild.textContent = 'Copied'; },
+      () => { copyBtn.lastChild.textContent = 'Copy failed: select the text instead'; }
+    ).finally(() => setTimeout(() => { copyBtn.lastChild.textContent = 'Copy commands'; }, 2000));
   });
 
   // Screenshot viewer: native <dialog> handles Escape, focus trap and focus return
