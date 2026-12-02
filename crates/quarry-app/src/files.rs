@@ -210,9 +210,9 @@ impl QuarryWindow {
         {
             self.state.active_tab_index = ix;
         } else {
-            match std::fs::read_to_string(&path) {
+            match read_sql_file_for_editor(&path) {
                 Ok(sql) => self.open_query_tab_with(&sql, Some(path), window, cx),
-                Err(e) => self.toast(format!("Couldn't open {}: {}", path.display(), e), true, cx),
+                Err(msg) => self.toast(msg, true, cx),
             }
         }
         cx.notify();
@@ -381,18 +381,74 @@ impl QuarryWindow {
                         this.connect_address(&path.to_string_lossy(), window, cx);
                         continue;
                     }
-                    match std::fs::read_to_string(&path) {
+                    match read_sql_file_for_editor(&path) {
                         Ok(sql) => {
                             remember_file(&path);
                             this.open_query_tab_with(&sql, Some(path), window, cx)
                         }
-                        Err(e) => {
-                            this.toast(format!("Couldn't open {}: {}", path.display(), e), true, cx)
-                        }
+                        Err(msg) => this.toast(msg, true, cx),
                     }
                 }
             })
             .ok();
+        })
+        .detach();
+    }
+
+    /// Streams a `.sql` file from disk and executes its statements without loading it into an editor
+    pub fn run_sql_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.state.session.clone() else {
+            return self.toast("Connect to a database first", true, cx);
+        };
+        let rules = self.state.dialect().split_rules();
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Run SQL File".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let name = path
+                .file_name()
+                .map(|f| f.to_string_lossy().to_string())
+                .unwrap_or_else(|| path.display().to_string());
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.toast(format!("Running {name}…"), false, cx);
+                let fut = async move {
+                    let started = std::time::Instant::now();
+                    let file = std::fs::File::open(&path).map_err(|e| e.to_string())?;
+                    let reader = std::io::BufReader::new(file);
+                    let mut count = 0usize;
+                    for stmt in quarry_sql::StatementStream::new(reader, rules) {
+                        let sql = stmt.map_err(|e| e.to_string())?;
+                        session
+                            .execute(&sql)
+                            .await
+                            .map_err(|e| format!("Statement {}: {e}", count + 1))?;
+                        count += 1;
+                    }
+                    Ok::<(usize, u128), String>((count, started.elapsed().as_millis()))
+                };
+                crate::runtime::run_db(window, cx, fut, move |this, res, window, cx| match res {
+                    Ok((count, ms)) => {
+                        let msg = format!("Executed {count} statements from {name} in {ms}ms");
+                        this.state.messages.push(msg.clone());
+                        this.toast(msg, false, cx);
+                        this.refresh_catalog(window, cx);
+                    }
+                    Err(e) => {
+                        let msg = format!("{name} failed: {e}");
+                        this.state.messages.push(msg.clone());
+                        this.toast(msg, true, cx);
+                    }
+                });
+            });
         })
         .detach();
     }
@@ -508,6 +564,14 @@ impl QuarryWindow {
                 }
                 continue;
             }
+            if tab.sql.len() as u64 > MAX_EDITOR_FILE_BYTES {
+                tracing::warn!(
+                    "Skipping oversized tab '{}' ({} bytes) during session restore",
+                    tab.title,
+                    tab.sql.len()
+                );
+                continue;
+            }
             self.open_query_tab_with(&tab.sql, tab.file.clone(), window, cx);
             if let Some(Tab::Query {
                 title,
@@ -524,7 +588,7 @@ impl QuarryWindow {
                 *schema = tab.schema;
                 *row_limit = tab.row_limit;
                 // A file-backed tab is "dirty" if its text differs from what's on disk
-                if let Some(disk) = file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()) {
+                if let Some(disk) = file.as_ref().and_then(|f| read_sql_file_for_editor(f).ok()) {
                     *saved_text = disk;
                 }
             }
@@ -556,6 +620,24 @@ fn is_sqlite_db(path: &std::path::Path) -> bool {
         && &header == b"SQLite format 3\0"
 }
 
+/// Maximum `.sql` file size (5 MB) loaded into the query editor; larger files
+/// (such as database dumps) should be streamed with "Run SQL File…".
+const MAX_EDITOR_FILE_BYTES: u64 = 5 * 1024 * 1024;
+
+fn read_sql_file_for_editor(path: &std::path::Path) -> Result<String, String> {
+    let meta = std::fs::metadata(path)
+        .map_err(|e| format!("Couldn't open {}: {}", path.display(), e))?;
+    if meta.len() > MAX_EDITOR_FILE_BYTES {
+        let mb = meta.len() as f64 / (1024.0 * 1024.0);
+        return Err(format!(
+            "{} is too large for the editor ({mb:.1} MB). Use \"Run SQL File…\" to stream it instead.",
+            path.display()
+        ));
+    }
+    std::fs::read_to_string(path)
+        .map_err(|e| format!("Couldn't open {}: {}", path.display(), e))
+}
+
 #[cfg(test)]
 mod sqlite_header_tests {
     #[test]
@@ -567,5 +649,33 @@ mod sqlite_header_tests {
         std::fs::write(&sql, b"select 1;").unwrap();
         assert!(super::is_sqlite_db(&db));
         assert!(!super::is_sqlite_db(&sql));
+    }
+
+    #[test]
+    fn rejects_oversized_sql_file_for_editor() {
+        let dir = std::env::temp_dir().join("quarry_test_oversized_sql");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("big.sql");
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(super::MAX_EDITOR_FILE_BYTES + 1).unwrap();
+
+        let err = super::read_sql_file_for_editor(&path).unwrap_err();
+        assert!(err.contains("too large for the editor"), "got: {err}");
+        assert!(err.contains("Run SQL File"), "got: {err}");
+
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn reads_normal_sql_file_for_editor() {
+        let dir = std::env::temp_dir().join("quarry_test_normal_sql");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("small.sql");
+        std::fs::write(&path, "SELECT 1;").unwrap();
+
+        let sql = super::read_sql_file_for_editor(&path).unwrap();
+        assert_eq!(sql, "SELECT 1;");
+
+        let _ = std::fs::remove_file(&path);
     }
 }

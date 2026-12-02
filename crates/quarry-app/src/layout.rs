@@ -64,6 +64,55 @@ pub struct DraggedTab(pub usize);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct DraggedSplitPane(pub usize);
 
+#[derive(Serialize, Deserialize, Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WindowMode {
+    #[default]
+    Windowed,
+    Maximized,
+    Fullscreen,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct SavedWindowBounds {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    #[serde(default)]
+    pub mode: WindowMode,
+}
+
+impl From<WindowBounds> for SavedWindowBounds {
+    fn from(wb: WindowBounds) -> Self {
+        let (mode, b) = match wb {
+            WindowBounds::Windowed(b) => (WindowMode::Windowed, b),
+            WindowBounds::Maximized(b) => (WindowMode::Maximized, b),
+            WindowBounds::Fullscreen(b) => (WindowMode::Fullscreen, b),
+        };
+        Self {
+            x: f32::from(b.origin.x),
+            y: f32::from(b.origin.y),
+            width: f32::from(b.size.width),
+            height: f32::from(b.size.height),
+            mode,
+        }
+    }
+}
+
+impl From<SavedWindowBounds> for WindowBounds {
+    fn from(s: SavedWindowBounds) -> Self {
+        let b = Bounds {
+            origin: point(px(s.x), px(s.y)),
+            size: gpui::size(px(s.width), px(s.height)),
+        };
+        match s.mode {
+            WindowMode::Windowed => WindowBounds::Windowed(b),
+            WindowMode::Maximized => WindowBounds::Maximized(b),
+            WindowMode::Fullscreen => WindowBounds::Fullscreen(b),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct LayoutStore {
     #[serde(default)]
@@ -72,6 +121,8 @@ pub struct LayoutStore {
     pub split_direction: SplitDirection,
     #[serde(default)]
     pub sizes: HashMap<String, Vec<f32>>,
+    #[serde(default)]
+    pub window_bounds: Option<SavedWindowBounds>,
 }
 
 #[derive(Deserialize)]
@@ -98,6 +149,7 @@ fn with<R>(f: impl FnOnce(&mut LayoutStore) -> R) -> R {
                     dock: Dock::default(),
                     split_direction: SplitDirection::default(),
                     sizes,
+                    window_bounds: None,
                 }),
                 Err(_) => None,
             })
@@ -114,6 +166,17 @@ fn save(store: &LayoutStore) {
 
 pub fn dock() -> Dock {
     with(|s| s.dock)
+}
+
+pub fn window_bounds() -> Option<WindowBounds> {
+    with(|s| s.window_bounds.map(Into::into))
+}
+
+pub fn set_window_bounds(bounds: WindowBounds) {
+    with(|s| {
+        s.window_bounds = Some(bounds.into());
+        save(s);
+    });
 }
 
 pub fn set_dock(dock: Dock) {

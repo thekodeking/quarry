@@ -37,6 +37,26 @@ pub use actions::*;
 pub use analytics::*;
 pub use editing::{Fetch, PageTo};
 
+/// Formats a cell value lazily for the value inspector, capping pretty-printing at 256 KB.
+#[allow(dead_code)]
+pub fn format_cell_preview(raw: &str) -> (String, &'static str) {
+    if raw.len() > 256 * 1024 {
+        return (
+            format!("[Large value: {} bytes — use Copy to inspect]", raw.len()),
+            "text",
+        );
+    }
+    let trimmed = raw.trim();
+    if trimmed.starts_with('{') || trimmed.starts_with('[') {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) {
+            if let Ok(pretty) = serde_json::to_string_pretty(&val) {
+                return (pretty, "json");
+            }
+        }
+    }
+    (raw.to_string(), "text")
+}
+
 actions!(
     grid,
     [
@@ -2618,7 +2638,7 @@ impl DataGrid {
                                 .child(
                                     // Data-tool density: 26px rows, cell padding unchanged. A custom
                                     // size drops the preset's text size, so set it on a wrapper
-                                    div().size_full().text_sm().child(
+                                    div().size_full().overflow_hidden().text_sm().child(
                                         DataTable::new(grid)
                                             .bordered(false)
                                             .with_size(gpui::component::Size::Size(px(26.0))),

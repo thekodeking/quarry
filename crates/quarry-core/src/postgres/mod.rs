@@ -159,33 +159,16 @@ fn make_tls_connector() -> tokio_postgres_rustls::MakeRustlsConnect {
 
 impl PostgresSession {
     pub async fn connect(connection_str: &str, read_only: bool) -> Result<Self, DbError> {
-        let tls = make_tls_connector();
-        let client = match tokio_postgres::connect(connection_str, tls).await {
-            Ok((client, connection)) => {
-                tokio::spawn(async move {
-                    if let Err(e) = connection.await {
-                        tracing::error!("PostgreSQL connection error: {}", e);
-                    }
-                });
-                client
-            }
+        let cfg: tokio_postgres::Config = connection_str
+            .parse()
+            .map_err(|e| DbError::ConnectionFailed(pg_message(&e)))?;
+        let ssl_required =
+            connection_str.contains("sslmode=require") || connection_str.contains("sslmode=verify");
+        let client = match connect_client(&cfg, ssl_required).await {
+            Ok(c) => c,
             Err(e) => {
-                if !connection_str.contains("sslmode=require")
-                    && !connection_str.contains("sslmode=verify")
-                {
-                    tracing::debug!("TLS connection attempt failed ({e}), falling back to NoTls");
-                    let (client, connection) = tokio_postgres::connect(connection_str, NoTls)
-                        .await
-                        .map_err(|e| DbError::ConnectionFailed(pg_message(&e)))?;
-                    tokio::spawn(async move {
-                        if let Err(e) = connection.await {
-                            tracing::error!("PostgreSQL connection error: {}", e);
-                        }
-                    });
-                    client
-                } else {
-                    return Err(DbError::ConnectionFailed(pg_message(&e)));
-                }
+                let e = most_telling_error(&cfg, ssl_required, e).await;
+                return Err(DbError::ConnectionFailed(pg_message(&e)));
             }
         };
 
@@ -229,6 +212,69 @@ fn statement_err(e: tokio_postgres::Error) -> DbError {
 }
 
 /// tokio-postgres prints server errors as a bare "db error"; the server's message, detail and hint are what help
+/// Connects over TLS, falling back to plain TCP unless the URL demands SSL
+async fn connect_client(
+    cfg: &tokio_postgres::Config,
+    ssl_required: bool,
+) -> Result<tokio_postgres::Client, tokio_postgres::Error> {
+    match cfg.connect(make_tls_connector()).await {
+        Ok((client, connection)) => {
+            tokio::spawn(async move {
+                if let Err(e) = connection.await {
+                    tracing::error!("PostgreSQL connection error: {}", e);
+                }
+            });
+            Ok(client)
+        }
+        Err(e) if ssl_required => Err(e),
+        Err(e) => {
+            tracing::debug!("TLS connection attempt failed ({e}), falling back to NoTls");
+            let (client, connection) = cfg.connect(NoTls).await?;
+            tokio::spawn(async move {
+                if let Err(e) = connection.await {
+                    tracing::error!("PostgreSQL connection error: {}", e);
+                }
+            });
+            Ok(client)
+        }
+    }
+}
+
+/// tokio-postgres tries every address a host resolves to and reports only the last failure, so
+/// `localhost` with a wrong password on 127.0.0.1 surfaces as "connection refused" from ::1.
+/// Retry each address alone and prefer an error from a server that actually answered.
+async fn most_telling_error(
+    cfg: &tokio_postgres::Config,
+    ssl_required: bool,
+    err: tokio_postgres::Error,
+) -> tokio_postgres::Error {
+    let [tokio_postgres::config::Host::Tcp(host)] = cfg.get_hosts() else {
+        return err;
+    };
+    if !is_unreachable(&err) || !cfg.get_hostaddrs().is_empty() {
+        return err;
+    }
+    let port = cfg.get_ports().first().copied().unwrap_or(5432);
+    let Ok(addrs) = tokio::net::lookup_host((host.as_str(), port)).await else {
+        return err;
+    };
+    for addr in addrs {
+        let mut one = cfg.clone();
+        one.hostaddr(addr.ip());
+        if let Err(e) = connect_client(&one, ssl_required).await {
+            if !is_unreachable(&e) {
+                return e;
+            }
+        }
+    }
+    err
+}
+
+/// The socket never reached a Postgres server (refused, unreachable, timed out)
+fn is_unreachable(e: &tokio_postgres::Error) -> bool {
+    e.as_db_error().is_none() && e.to_string().starts_with("error connecting to server")
+}
+
 fn pg_message(e: &tokio_postgres::Error) -> String {
     if let Some(db) = e.as_db_error() {
         let mut msg = db.message().to_string();

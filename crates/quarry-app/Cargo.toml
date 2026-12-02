@@ -45,6 +45,8 @@ anyhow = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true }
 keyring = { workspace = true }
+sha2 = { workspace = true }
+argon2 = { workspace = true }
 lsp-types = { workspace = true }
 sqlformat = { workspace = true }
 trash = { workspace = true }

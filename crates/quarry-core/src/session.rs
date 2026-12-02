@@ -22,7 +22,9 @@ use thiserror::Error;
 pub fn explain_connect_error(raw: &str) -> String {
     let m = raw.to_lowercase();
     let has = |needles: &[&str]| needles.iter().any(|n| m.contains(n));
-    let hint = if has(&[
+    let hint = if has(&["password missing"]) {
+        "The server wants a password and none is saved for this connection. Edit it and enter one."
+    } else if has(&[
         "password authentication failed",
         "access denied for user",
         "login failed for user",
