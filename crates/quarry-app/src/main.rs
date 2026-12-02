@@ -334,6 +334,15 @@ impl QuarryWindow {
                 |this, _, ev: &InputEvent, window, cx| match ev {
                     InputEvent::Change => {
                         this.state.command_bar_selected_index = 0;
+                        // ">", "/" or "#" typed first switches scope; the character itself is dropped
+                        let value = this.command_input.read(cx).value();
+                        let scope = value.chars().next().and_then(crate::command_bar::Scope::from_prefix);
+                        if let (Some(scope), None) = (scope, &this.state.usages) {
+                            let rest = value[1..].to_string();
+                            this.set_command_scope(scope, window, cx);
+                            this.command_input
+                                .update(cx, |i, cx| i.set_value(rest, window, cx));
+                        }
                         cx.notify();
                     }
                     InputEvent::PressEnter { .. } => this.confirm_command_bar(window, cx),
@@ -1967,16 +1976,12 @@ impl QuarryWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.state.command_bar_open = !self.state.command_bar_open;
-        self.state.usages = None; // ⌘K is the normal palette, not the last Find Usages
-        if self.state.command_bar_open {
-            self.state.command_bar_selected_index = 0;
-            // Opens on commands; deleting the ">" searches tables and queries
-            self.command_input.update(cx, |input, cx| {
-                input.set_value(">", window, cx);
-                input.focus(window, cx);
-            });
+        if !self.state.command_bar_open {
+            // ⌘K searches everything; Tab narrows to one kind
+            self.open_command_bar(crate::command_bar::Scope::All, window, cx);
         } else {
+            self.state.command_bar_open = false;
+            self.state.usages = None;
             self.refocus_root(window, cx);
         }
         cx.notify();

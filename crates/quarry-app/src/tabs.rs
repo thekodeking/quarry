@@ -437,14 +437,7 @@ impl QuarryWindow {
 
     /// ⌘⇧P (P1): the command bar in command mode
     pub(crate) fn open_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.state.command_bar_open = true;
-        self.state.usages = None;
-        self.state.command_bar_selected_index = 0;
-        self.command_input.update(cx, |input, cx| {
-            input.set_value(">", window, cx);
-            input.focus(window, cx);
-        });
-        cx.notify();
+        self.open_command_bar(crate::command_bar::Scope::Commands, window, cx);
     }
 
     pub(crate) fn reopen_closed_tab(

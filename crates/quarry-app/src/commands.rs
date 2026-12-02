@@ -76,19 +76,59 @@ impl QuarryWindow {
         cx.notify();
     }
 
-    pub(crate) fn menu_up(&mut self, _: &MenuUp, _: &mut Window, cx: &mut Context<Self>) {
-        self.state.command_bar_selected_index =
-            self.state.command_bar_selected_index.saturating_sub(1);
+    /// ↑ / ↓ wrap at the ends, so the last result is one key away from the first
+    fn step_selection(&mut self, back: bool, cx: &mut Context<Self>) {
+        let count =
+            CommandBar::get_candidates(&self.state, &self.command_input.read(cx).value()).len();
+        if count == 0 {
+            return;
+        }
+        let i = self.state.command_bar_selected_index.min(count - 1);
+        self.state.command_bar_selected_index = if back {
+            (i + count - 1) % count
+        } else {
+            (i + 1) % count
+        };
         cx.notify();
     }
 
+    pub(crate) fn menu_up(&mut self, _: &MenuUp, _: &mut Window, cx: &mut Context<Self>) {
+        self.step_selection(true, cx);
+    }
+
     pub(crate) fn menu_down(&mut self, _: &MenuDown, _: &mut Window, cx: &mut Context<Self>) {
-        let count =
-            CommandBar::get_candidates(&self.state, &self.command_input.read(cx).value()).len();
-        if self.state.command_bar_selected_index + 1 < count {
-            self.state.command_bar_selected_index += 1;
-        }
+        self.step_selection(false, cx);
+    }
+
+    /// Switches what the command bar searches, keeping what's typed
+    pub(crate) fn set_command_scope(
+        &mut self,
+        scope: crate::command_bar::Scope,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.command_bar_scope = scope;
+        self.state.command_bar_selected_index = 0;
+        self.command_input.update(cx, |i, cx| {
+            i.set_placeholder(scope.placeholder(), window, cx)
+        });
         cx.notify();
+    }
+
+    /// Opens the command bar on a scope with an empty box
+    pub(crate) fn open_command_bar(
+        &mut self,
+        scope: crate::command_bar::Scope,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.state.command_bar_open = true;
+        self.state.usages = None;
+        self.set_command_scope(scope, window, cx);
+        self.command_input.update(cx, |input, cx| {
+            input.set_value("", window, cx);
+            input.focus(window, cx);
+        });
     }
 
     pub(crate) fn confirm_command_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {

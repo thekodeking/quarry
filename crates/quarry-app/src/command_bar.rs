@@ -15,6 +15,77 @@ use gpui::*;
 
 pub struct CommandBar;
 
+/// What the bar searches. Shown as tabs under the input, so the mode is never hidden in the text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    All,
+    Tables,
+    Columns,
+    Queries,
+    Commands,
+}
+
+impl Scope {
+    pub const ALL: [Scope; 5] = [
+        Scope::All,
+        Scope::Tables,
+        Scope::Columns,
+        Scope::Queries,
+        Scope::Commands,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Scope::All => "All",
+            Scope::Tables => "Tables",
+            Scope::Columns => "Columns",
+            Scope::Queries => "Queries",
+            Scope::Commands => "Commands",
+        }
+    }
+
+    /// Typed as the first character, switches to this scope (and is removed from the text)
+    pub fn prefix(self) -> Option<char> {
+        match self {
+            Scope::Tables => Some('/'),
+            Scope::Columns => Some('#'),
+            Scope::Commands => Some('>'),
+            Scope::All | Scope::Queries => None,
+        }
+    }
+
+    pub fn from_prefix(c: char) -> Option<Scope> {
+        Scope::ALL.into_iter().find(|s| s.prefix() == Some(c))
+    }
+
+    pub fn placeholder(self) -> &'static str {
+        match self {
+            Scope::All => "Search tables, columns, queries and commands, or type SQL…",
+            Scope::Tables => "Search tables and views…",
+            Scope::Columns => "Search columns, or table.column…",
+            Scope::Queries => "Search pinned and recent queries…",
+            Scope::Commands => "Search commands…",
+        }
+    }
+
+    /// Tab / ⇧Tab order, wrapping
+    pub fn step(self, back: bool) -> Scope {
+        let i = Scope::ALL.iter().position(|s| *s == self).unwrap_or(0);
+        let n = Scope::ALL.len();
+        Scope::ALL[if back { (i + n - 1) % n } else { (i + 1) % n }]
+    }
+
+    fn empty_message(self) -> &'static str {
+        match self {
+            Scope::All => "Nothing matches. Tab switches what you're searching.",
+            Scope::Tables => "No table or view matches.",
+            Scope::Columns => "Type a column name to find the tables that have it.",
+            Scope::Queries => "No pinned or recent query matches.",
+            Scope::Commands => "No command matches.",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
     Sql,
@@ -24,6 +95,7 @@ pub enum Kind {
     Recent,
     Command,
     Usage,
+    Column,
 }
 
 impl Kind {
@@ -36,6 +108,7 @@ impl Kind {
             Kind::Connection => "Connections",
             Kind::Command => "Commands",
             Kind::Usage => "Usages",
+            Kind::Column => "Columns",
         }
     }
 
@@ -48,6 +121,7 @@ impl Kind {
             Kind::Recent => IconName::ScrollText,
             Kind::Command => IconName::SquareTerminal,
             Kind::Usage => IconName::FileCode,
+            Kind::Column => IconName::Columns3,
         }
     }
 }
@@ -301,13 +375,17 @@ fn edit_distance(a: &[char], b: &[char]) -> usize {
 
 impl CommandBar {
     pub fn get_candidates(state: &AppState, input: &str) -> Vec<CommandItem> {
+        let scope = state.command_bar_scope;
         let raw = input.trim();
-        // ">" = commands only, "/" = tables only (U2)
-        let (query, only_commands, only_tables) = match raw.chars().next() {
-            Some('>') => (raw[1..].trim(), true, false),
-            Some('/') => (raw[1..].trim(), false, true),
-            _ => (raw, false, false),
-        };
+        let query = raw;
+        let all = scope == Scope::All;
+        let (want_tables, want_queries, want_commands) = (
+            all || scope == Scope::Tables,
+            all || scope == Scope::Queries,
+            all || scope == Scope::Commands,
+        );
+        // In All, columns join once a name is being typed; alone they'd flood the list
+        let want_columns = scope == Scope::Columns || (all && query.chars().count() >= 2);
         // Find Usages: only its results, narrowed by what's typed
         if let Some(u) = &state.usages {
             let fq_raw = FuzzyQuery::new(raw);
@@ -345,8 +423,7 @@ impl CommandBar {
 
         // Typed SQL: running it is the top result
         let first_word = raw.split_whitespace().next().unwrap_or("").to_lowercase();
-        if !only_commands
-            && !only_tables
+        if all
             && SQL_VERBS.contains(&first_word.as_str())
             && raw.contains(' ')
         {
@@ -364,7 +441,7 @@ impl CommandBar {
         }
 
         // Empty box: recents first (U6)
-        if query.is_empty() && !only_commands {
+        if query.is_empty() && want_tables {
             for (i, (schema, table)) in state.recent_tables.iter().enumerate() {
                 push(
                     Some(900 - i as i32),
@@ -380,7 +457,7 @@ impl CommandBar {
             }
         }
 
-        if !only_commands {
+        if want_tables {
             for t in &state.catalog.tables {
                 let is_recent = state
                     .recent_tables
@@ -392,7 +469,11 @@ impl CommandBar {
                 let table_score = fq.score(&t.table_name);
                 push(
                     table_score,
-                    if query.is_empty() { -1000 } else { 30 },
+                    match (query.is_empty(), all) {
+                        (true, true) => -1000,
+                        (true, false) => 0,
+                        _ => 30,
+                    },
                     CommandItem {
                         id: format!("table:{}\u{1f}{}", t.schema_name, t.table_name),
                         title: t.table_name.clone(),
@@ -401,8 +482,8 @@ impl CommandBar {
                         hint: "↵",
                     },
                 );
-                // The table's other views, once its name is being typed
-                if !query.is_empty() {
+                // The table's other views, once its name is being typed; only when tables are all that's asked for
+                if !query.is_empty() && scope == Scope::Tables {
                     for (view, label) in [("structure", "Structure"), ("ddl", "DDL")] {
                         push(
                             table_score,
@@ -420,7 +501,46 @@ impl CommandBar {
             }
         }
 
-        if !only_commands && !only_tables {
+        if want_columns && !query.is_empty() {
+            // "orders.cust" narrows to one table's columns
+            let (table_q, col_q) = match query.split_once('.') {
+                Some((t, c)) => (Some(FuzzyQuery::new(t)), FuzzyQuery::new(c)),
+                None => (None, FuzzyQuery::new(query)),
+            };
+            for t in &state.catalog.tables {
+                let table_score = match &table_q {
+                    Some(tq) => match tq.score(&t.table_name) {
+                        Some(s) => s,
+                        None => continue,
+                    },
+                    None => 0,
+                };
+                for col in &t.columns {
+                    let Some(s) = col_q.score(&col.name) else {
+                        continue;
+                    };
+                    let pk = t.primary_keys.contains(&col.name);
+                    push(
+                        Some(s + table_score),
+                        if all { -20 } else { 0 },
+                        CommandItem {
+                            id: format!("table-structure:{}\u{1f}{}", t.schema_name, t.table_name),
+                            title: col.name.clone(),
+                            detail: format!(
+                                "{} · {}{}",
+                                t.table_name,
+                                col.raw_type_name,
+                                if pk { " · primary key" } else { "" }
+                            ),
+                            kind: Kind::Column,
+                            hint: "↵",
+                        },
+                    );
+                }
+            }
+        }
+
+        if all {
             for c in &state.saved_connections {
                 let active = state
                     .active_connection
@@ -442,6 +562,8 @@ impl CommandBar {
                     },
                 );
             }
+        }
+        if want_queries {
             // Pinned queries on this connection
             let pinned = state
                 .active_connection
@@ -469,7 +591,9 @@ impl CommandBar {
                 }
             }
             // Recent queries, newest first. Empty query: the last few. Typed: the whole history is searched.
-            let cap = if query.is_empty() {
+            let cap = if query.is_empty() && all {
+                5
+            } else if query.is_empty() {
                 20
             } else {
                 history::MAX_ENTRIES
@@ -487,7 +611,7 @@ impl CommandBar {
                 }
                 let one_line: String = h.sql.split_whitespace().collect::<Vec<_>>().join(" ");
                 let score = if query.is_empty() {
-                    (seen.len() <= 5).then_some(500 - seen.len() as i32)
+                    Some(500 - seen.len() as i32)
                 } else {
                     fq.score(&one_line)
                 };
@@ -505,9 +629,9 @@ impl CommandBar {
             }
         }
 
-        if !only_tables {
+        if want_commands {
             for (id, title, hint) in COMMANDS {
-                let score = if query.is_empty() && !only_commands {
+                let score = if query.is_empty() && all {
                     EVERYDAY.contains(id).then_some(100)
                 } else {
                     fq.score(title)
@@ -528,9 +652,21 @@ impl CommandBar {
 
         scored.sort_by_key(|(score, ..)| std::cmp::Reverse(*score));
         // A short list reads at a glance; typing narrows it rather than scrolling
-        let limit = if query.is_empty() { 8 } else { 14 };
+        // In one scope the list scrolls, so it can hold everything that matches
+        let limit = match (all, query.is_empty()) {
+            (true, true) => 10,
+            (true, false) => 16,
+            _ => 60,
+        };
+        // In All, no section crowds out the rest; its own tab shows everything
+        let mut per_group: std::collections::HashMap<&'static str, usize> = Default::default();
         let mut items: Vec<CommandItem> = scored
             .into_iter()
+            .filter(|(_, item)| {
+                let n = per_group.entry(item.kind.group()).or_default();
+                *n += 1;
+                !all || state.usages.is_some() || *n <= 5
+            })
             .take(limit)
             .map(|(_, item)| item)
             .collect();
@@ -574,6 +710,8 @@ impl CommandBar {
         let selected_idx = state
             .command_bar_selected_index
             .min(items.len().saturating_sub(1));
+        let scope = state.command_bar_scope;
+        let usages = state.usages.is_some();
 
         let kbd = |k: &'static str| {
             div()
@@ -589,6 +727,7 @@ impl CommandBar {
         };
         let mut list = v_flex()
             .id("command-bar-scroll")
+            .track_scroll(&state.command_bar_scroll)
             .overflow_y_scroll()
             .px_2()
             .py_2()
@@ -597,36 +736,55 @@ impl CommandBar {
             list = list.child(
                 div()
                     .px_3()
-                    .py_6()
+                    .py_8()
                     .text_sm()
                     .text_color(theme.text_muted)
-                    .child("Nothing matches. Try > for commands or / for tables."),
+                    .text_center()
+                    .child(scope.empty_message()),
             );
         }
         let mut last_group = "";
+        // The scroll handle counts children, headers included
+        let mut child_ix = 0usize;
+        let mut selected_child = 0usize;
         for (idx, item) in items.iter().enumerate() {
             let group = item.kind.group();
-            if group != last_group {
+            // One scope is one group: its header would only repeat the tab
+            if group != last_group && (scope == Scope::All || usages) {
                 last_group = group;
+                child_ix += 1;
                 list = list.child(
                     div()
+                        .flex_shrink_0()
                         .px_3()
                         .pt(px(if idx == 0 { 4.0 } else { 12.0 }))
                         .pb_1()
-                        .text_sm()
-                        .font_weight(FontWeight::MEDIUM)
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme.text_muted)
-                        .child(group),
+                        .child(group.to_uppercase()),
                 );
             }
             let is_selected = idx == selected_idx;
+            if is_selected {
+                selected_child = child_ix;
+            }
+            child_ix += 1;
             let item_id = item.id.clone();
+            let hint: Option<&'static str> = if !item.hint.is_empty() && item.hint != "↵" {
+                Some(item.hint)
+            } else if is_selected {
+                Some("↵")
+            } else {
+                None
+            };
             list = list.child(
                 h_flex()
                     .id(("cmd-item", idx))
-                    .h(px(crate::ui::ROW_H))
-                    .px_2()
-                    .gap_2()
+                    .flex_shrink_0()
+                    .h(px(34.0))
+                    .px_2p5()
+                    .gap_2p5()
                     .rounded(px(crate::ui::RADIUS_SM))
                     .items_center()
                     .cursor_pointer()
@@ -646,7 +804,8 @@ impl CommandBar {
                     )
                     .child(
                         div()
-                            .max_w(px(380.0))
+                            .flex_shrink_0()
+                            .max_w(px(420.0))
                             .text_sm()
                             .text_color(theme.text_primary)
                             .truncate()
@@ -661,79 +820,160 @@ impl CommandBar {
                             .truncate()
                             .child(item.detail.clone()),
                     )
-                    .when(!item.hint.is_empty() && item.hint != "↵", |d| {
-                        d.child(kbd(item.hint))
+                    .when_some(hint, |d, h| d.child(kbd(h))),
+            );
+        }
+        if !items.is_empty() {
+            state.command_bar_scroll.scroll_to_item(selected_child);
+        }
+
+        // Scope tabs; hidden while Find Usages owns the bar
+        let mut tabs = h_flex().h(px(36.0)).px_3().gap_1().items_center();
+        for s in Scope::ALL {
+            let active = s == scope;
+            let input = input.clone();
+            tabs = tabs.child(
+                h_flex()
+                    .id(("cmd-scope", s as usize))
+                    .h(px(26.0))
+                    .px_2p5()
+                    .gap_1p5()
+                    .items_center()
+                    .rounded(px(crate::ui::RADIUS_SM))
+                    .cursor_pointer()
+                    .text_sm()
+                    .when(active, |d| {
+                        d.bg(theme.bg_selected)
+                            .text_color(theme.text_primary)
+                            .font_weight(FontWeight::MEDIUM)
+                    })
+                    .when(!active, |d| {
+                        d.text_color(theme.text_muted)
+                            .hover(|h| h.bg(theme.bg_hover).text_color(theme.text_primary))
+                    })
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.set_command_scope(s, window, cx);
+                        input.update(cx, |i, cx| i.focus(window, cx));
+                    }))
+                    .child(s.label())
+                    .when_some(s.prefix(), |d, p| {
+                        d.child(
+                            div()
+                                .text_xs()
+                                .text_color(theme.text_muted)
+                                .child(p.to_string()),
+                        )
                     }),
             );
         }
+        tabs = tabs.child(div().flex_1()).child(
+            h_flex()
+                .gap_1p5()
+                .items_center()
+                .text_sm()
+                .text_color(theme.text_muted)
+                .child(kbd("tab"))
+                .child("switch"),
+        );
+
+        let footer_key = |k: &'static str, label: &'static str| {
+            h_flex().gap_1p5().items_center().child(kbd(k)).child(label)
+        };
+        let key_input = input.clone();
 
         crate::ui::fade_in(
             "command-bar-backdrop-fade",
-            modal_backdrop(
-                "command-bar-backdrop",
-                cx.listener(move |this, _, window, cx| this.dismiss(&crate::Dismiss, window, cx)),
-                cx,
-            )
-            // Drops down from the omnibox it was opened from, like Zed's palette
-            .items_start()
-            .pt(px(crate::ui::BAR_H + 8.0))
-            .child(
-                modal_card("command-bar-card", 640.0, theme)
-                    .key_context("CommandBar")
-                    .max_h(px(520.0))
-                    .overflow_hidden()
-                    .child(
-                        h_flex()
-                            .h(px(44.0))
-                            .px_4()
-                            .gap_3()
-                            .items_center()
-                            .border_b_1()
-                            .border_color(theme.border)
-                            .child(Icon::new(IconName::Search).text_color(theme.text_muted))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .text_base()
-                                    .child(Input::new(input).appearance(false)),
-                            ),
+            div()
+                .absolute()
+                .inset_0()
+                // Ahead of the modal's focus trap: Tab switches scope here, and backspace in an
+                // empty box steps back to All
+                .capture_key_down(cx.listener(move |this, e: &KeyDownEvent, window, cx| {
+                    let m = &e.keystroke.modifiers;
+                    if m.platform || m.control || m.alt || this.state.usages.is_some() {
+                        return;
+                    }
+                    match e.keystroke.key.as_str() {
+                        "tab" => {
+                            cx.stop_propagation();
+                            let next = this.state.command_bar_scope.step(m.shift);
+                            this.set_command_scope(next, window, cx);
+                        }
+                        "backspace"
+                            if this.state.command_bar_scope != Scope::All
+                                && key_input.read(cx).value().is_empty() =>
+                        {
+                            cx.stop_propagation();
+                            this.set_command_scope(Scope::All, window, cx);
+                        }
+                        _ => {}
+                    }
+                }))
+                .child(
+                    modal_backdrop(
+                        "command-bar-backdrop",
+                        cx.listener(move |this, _, window, cx| {
+                            this.dismiss(&crate::Dismiss, window, cx)
+                        }),
+                        cx,
                     )
-                    .child(list.flex_1().min_h_0())
+                    // Centred on the window
+                    .items_center()
+                    .justify_center()
                     .child(
-                        h_flex()
-                            .h(px(crate::ui::BAR_H))
-                            .px_4()
-                            .gap_4()
-                            .items_center()
-                            .border_t_1()
-                            .border_color(theme.border)
-                            .text_sm()
-                            .text_color(theme.text_muted)
+                        modal_card("command-bar-card", 720.0, theme)
+                            .key_context("CommandBar")
+                            .max_h(px(580.0))
+                            .overflow_hidden()
                             .child(
                                 h_flex()
-                                    .gap_1p5()
+                                    .h(px(54.0))
+                                    .px_4()
+                                    .gap_3()
                                     .items_center()
-                                    .child(kbd("↑↓"))
-                                    .child("navigate"),
+                                    .child(
+                                        Icon::new(if usages {
+                                            IconName::FileCode
+                                        } else {
+                                            IconName::Search
+                                        })
+                                        .text_color(theme.text_muted),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .text_lg()
+                                            .child(Input::new(input).appearance(false)),
+                                    ),
                             )
+                            .when(!usages, |d| {
+                                d.child(tabs.border_b_1().border_color(theme.border))
+                            })
+                            .when(usages, |d| {
+                                d.child(div().h_px().bg(theme.border))
+                            })
+                            .child(list.flex_1().min_h_0())
                             .child(
                                 h_flex()
-                                    .gap_1p5()
+                                    .h(px(crate::ui::BAR_H))
+                                    .px_4()
+                                    .gap_4()
                                     .items_center()
-                                    .child(kbd("↵"))
-                                    .child("open"),
-                            )
-                            .child(
-                                h_flex()
-                                    .gap_1p5()
-                                    .items_center()
-                                    .child(kbd("esc"))
-                                    .child("close"),
-                            )
-                            .child(div().flex_1())
-                            .child("> commands · / tables · or type SQL"),
+                                    .border_t_1()
+                                    .border_color(theme.border)
+                                    .text_sm()
+                                    .text_color(theme.text_muted)
+                                    .child(footer_key("↑↓", "navigate"))
+                                    .child(footer_key("↵", "open"))
+                                    .child(footer_key("⌘↵", "open in split"))
+                                    .child(div().flex_1())
+                                    .when(scope == Scope::All && !usages, |d| {
+                                        d.child("> commands · / tables · # columns")
+                                    })
+                                    .child(footer_key("esc", "close")),
+                            ),
                     ),
-            ),
+                ),
         )
         .into_any_element()
     }
@@ -741,7 +981,19 @@ impl CommandBar {
 
 #[cfg(test)]
 mod tests {
-    use super::fuzzy_score;
+    use super::{fuzzy_score, Scope};
+
+    #[test]
+    fn scopes_cycle_both_ways_and_map_their_prefixes() {
+        for s in Scope::ALL {
+            assert_eq!(s.step(false).step(true), s);
+            if let Some(p) = s.prefix() {
+                assert_eq!(Scope::from_prefix(p), Some(s));
+            }
+        }
+        assert_eq!(Scope::Commands.step(false), Scope::All);
+        assert_eq!(Scope::from_prefix('s'), None);
+    }
 
     #[test]
     fn fuzzy_prefers_prefixes_and_forgives_one_typo() {

@@ -298,6 +298,9 @@ pub struct AppState {
     /// Connection picked in "Compare Schema With…"; handled on the next render, which has a window
     pub pending_compare: Option<String>,
     pub command_bar_selected_index: usize,
+    /// Which kinds of result the command bar lists; shown as tabs under its input
+    pub command_bar_scope: crate::command_bar::Scope,
+    pub command_bar_scroll: gpui::ScrollHandle,
 
     pub review_modal_open: bool,
     pub review_modal_sql: Vec<String>,
@@ -395,6 +398,8 @@ impl AppState {
             usages: None,
             pending_compare: None,
             command_bar_selected_index: 0,
+            command_bar_scope: crate::command_bar::Scope::All,
+            command_bar_scroll: gpui::ScrollHandle::new(),
 
             review_modal_open: false,
             review_modal_sql: Vec::new(),
