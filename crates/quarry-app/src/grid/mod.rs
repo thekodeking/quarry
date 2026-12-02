@@ -2638,7 +2638,7 @@ impl DataGrid {
                                 .child(
                                     // Data-tool density: 26px rows, cell padding unchanged. A custom
                                     // size drops the preset's text size, so set it on a wrapper
-                                    div().size_full().text_sm().child(
+                                    div().size_full().overflow_hidden().text_sm().child(
                                         DataTable::new(grid)
                                             .bordered(false)
                                             .with_size(gpui::component::Size::Size(px(26.0))),

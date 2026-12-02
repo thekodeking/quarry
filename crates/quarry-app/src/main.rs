@@ -208,8 +208,6 @@ struct QuarryWindow {
     applied_settings: Option<settings::Settings>,
     /// Window background last set for the theme (blurred or opaque)
     applied_translucent: Option<bool>,
-    /// Windows/Linux: the app menus, drawn in the title bar (macOS has the global menu bar)
-    menu_bar: Option<Entity<gpui::component::menu::AppMenuBar>>,
     settings_open: bool,
     /// Theme names for the picker, read when Settings opens
     settings_themes: Vec<String>,
@@ -404,8 +402,6 @@ impl QuarryWindow {
             settings: settings::Settings::default(),
             applied_settings: None,
             applied_translucent: None,
-            menu_bar: (!cfg!(target_os = "macos"))
-                .then(|| gpui::component::menu::AppMenuBar::new(cx)),
             settings_open: false,
             settings_themes: Vec::new(),
             pending_prod_run: None,
@@ -880,9 +876,10 @@ impl QuarryWindow {
                     .size_full()
                     .child(
                         h_flex()
-                            .h(px(CONTROL_H))
+                            .min_h(px(CONTROL_H + 8.0))
                             .w_full()
                             .px_3()
+                            .py_1p5()
                             .gap_2()
                             .border_b_1()
                             .border_color(t.border)

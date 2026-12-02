@@ -4,6 +4,33 @@
 //! The window frame around the tabs: title bar, tab strip and the centre area
 
 use super::*;
+#[cfg(not(target_os = "macos"))]
+use gpui::component::{
+    Sizable as _,
+    button::{Button, ButtonVariants as _},
+    menu::DropdownMenu as _,
+};
+
+#[cfg(not(target_os = "macos"))]
+fn append_menu_item(
+    menu: gpui::component::menu::PopupMenu,
+    item: &gpui::OwnedMenuItem,
+) -> gpui::component::menu::PopupMenu {
+    match item {
+        gpui::OwnedMenuItem::Separator => menu.separator(),
+        gpui::OwnedMenuItem::Action { name, action, .. } => {
+            menu.item(gpui::component::menu::PopupMenuItem::new(name.clone()).action(action.boxed_clone()))
+        }
+        gpui::OwnedMenuItem::Submenu(sub) => {
+            let mut m = menu;
+            for child in &sub.items {
+                m = append_menu_item(m, child);
+            }
+            m
+        }
+        _ => menu,
+    }
+}
 
 impl QuarryWindow {
     /// Keeps derived state (theme, settings, lint, tab connections) in step before drawing
@@ -74,9 +101,39 @@ impl QuarryWindow {
                     .flex_basis(px(0.0))
                     .min_w_0()
                     .h_full()
+                    .items_center()
                     .pr_3()
                     // Outside the drag area: Windows would take clicks on it as title bar drags
-                    .children(self.menu_bar.clone().map(|m| div().flex_shrink_0().mr_2().child(m)))
+                    .when(!cfg!(target_os = "macos"), |d| {
+                        d.child(
+                            div().flex_shrink_0().mr_2().child(
+                                Button::new("app-menu-btn")
+                                    .icon(IconName::Menu)
+                                    .ghost()
+                                    .xsmall()
+                                    .tooltip("Menu")
+                                    .dropdown_menu(|mut menu, window, cx| {
+                                        if let Some(menus) = cx.get_menus() {
+                                            for m in menus {
+                                                let items = m.items.clone();
+                                                menu = menu.submenu(
+                                                    m.name.clone(),
+                                                    window,
+                                                    cx,
+                                                    move |mut sub, _, _| {
+                                                        for item in &items {
+                                                            sub = append_menu_item(sub, item);
+                                                        }
+                                                        sub
+                                                    },
+                                                );
+                                            }
+                                        }
+                                        menu
+                                    }),
+                            ),
+                        )
+                    })
                     .child(
                         h_flex()
                             .flex_1()
