@@ -187,6 +187,9 @@ struct QuarryWindow {
     conn_syncing: bool,
     /// Statement timeout (seconds) in the connection form
     timeout_input: Entity<InputState>,
+    master_pw_modal: bool,
+    master_pw_input: Entity<InputState>,
+    master_pw_error: Option<String>,
     /// `Some(dark)` once the user picks a theme; otherwise follow the OS
     /// The picked theme; None follows the OS between Quarry Dark and Light
     theme_choice: Option<Theme>,
@@ -297,6 +300,16 @@ impl QuarryWindow {
         });
         onboard_input.update(cx, |i, cx| i.focus(window, cx));
         let timeout_input = cx.new(|cx| InputState::new(window, cx).placeholder("No timeout"));
+        connections::try_auto_unlock_vault();
+        let master_pw_modal = !connections::is_vault_unlocked();
+        let master_pw_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .masked(true)
+                .placeholder("Master password")
+        });
+        if master_pw_modal {
+            master_pw_input.update(cx, |i, cx| i.focus(window, cx));
+        }
         let ssh_inputs = [
             cx.new(|cx| {
                 InputState::new(window, cx).placeholder("bastion.example.com")
@@ -377,6 +390,9 @@ impl QuarryWindow {
             conn_field_subs: Vec::new(),
             conn_syncing: false,
             timeout_input,
+            master_pw_modal,
+            master_pw_input,
+            master_pw_error: None,
             theme_choice: None,
             toast_task: None,
             session_save_task: None,
@@ -1284,9 +1300,142 @@ impl QuarryWindow {
         )
     }
 
-    /// First run (U11): one input, nothing else
+    fn submit_master_pw(&mut self, cx: &mut Context<Self>) {
+        let pw = self.master_pw_input.read(cx).value().to_string();
+        let res = if connections::has_vault_file() {
+            connections::unlock_vault(&pw)
+        } else {
+            connections::setup_master_password(&pw)
+        };
+        match res {
+            Ok(()) => {
+                self.master_pw_modal = false;
+                self.master_pw_error = None;
+                self.toast("Vault unlocked", false, cx);
+                cx.notify();
+            }
+            Err(e) => {
+                self.master_pw_error = Some(e);
+                cx.notify();
+            }
+        }
+    }
+
+    fn render_master_pw_modal(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.master_pw_modal {
+            return None;
+        }
+        let t = &self.theme;
+        let has_vault = connections::has_vault_file();
+        let title = if has_vault {
+            "Unlock Password Vault"
+        } else {
+            "Set Master Password"
+        };
+        let subtitle = if has_vault {
+            "Enter your master password to unlock saved database credentials for this session. Resetting the vault will clear all saved passwords for security reasons."
+        } else {
+            "Choose a master password to encrypt saved database credentials on disk."
+        };
+        let err = self.master_pw_error.clone();
+        let dismiss = cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.master_pw_modal = false;
+            this.master_pw_error = None;
+            cx.notify();
+        });
+        Some(
+            crate::ui::fade_in(
+                "master-pw-backdrop-fade",
+                modal_backdrop("master-pw-backdrop", dismiss, cx).child(
+                    modal_card("master-pw-card", 420.0, t)
+                        .p_4()
+                        .gap_3()
+                        .child(
+                            div()
+                                .text_base()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(t.text_primary)
+                                .child(title),
+                        )
+                        .child(div().text_sm().text_color(t.text_muted).child(subtitle))
+                        .child(Input::new(&self.master_pw_input))
+                        .when_some(err, |d, msg| {
+                            d.child(div().text_xs().text_color(t.danger).child(msg))
+                        })
+                        .child(
+                            h_flex()
+                                .justify_between()
+                                .items_center()
+                                .gap_2()
+                                .pt_1()
+                                .child(if has_vault {
+                                    zbutton("master-pw-reset")
+                                        .pad_sm()
+                                        .label("Reset Vault")
+                                        .ghost()
+                                        .small()
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            connections::reset_vault();
+                                            this.master_pw_error = None;
+                                            this.master_pw_input.update(cx, |i, cx| {
+                                                i.set_value("", window, cx);
+                                                i.focus(window, cx);
+                                            });
+                                            this.toast(
+                                                "Vault reset (all saved passwords cleared for security) — set a new master password",
+                                                false,
+                                                cx,
+                                            );
+                                            cx.notify();
+                                        }))
+                                        .into_any_element()
+                                } else {
+                                    div().into_any_element()
+                                })
+                                .child(
+                                    h_flex()
+                                        .gap_2()
+                                        .child(
+                                            zbutton("master-pw-skip")
+                                                .pad_sm()
+                                                .label("Skip")
+                                                .ghost()
+                                                .small()
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.master_pw_modal = false;
+                                                    this.master_pw_error = None;
+                                                    cx.notify();
+                                                })),
+                                        )
+                                .child(
+                                    zbutton("master-pw-submit")
+                                        .pad_sm()
+                                        .label(if has_vault { "Unlock" } else { "Save" })
+                                        .primary()
+                                        .small()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.submit_master_pw(cx);
+                                        })),
+                                ),
+                                ),
+                        ),
+                ),
+            )
+            .into_any_element(),
+        )
+    }
+
+    /// First run (U11) / empty workspace welcome view
     fn render_onboarding(&self, cx: &mut Context<Self>) -> AnyElement {
         let t = &self.theme;
+        let saved: Vec<_> = self
+            .state
+            .saved_connections
+            .iter()
+            .take(4)
+            .cloned()
+            .collect();
+
         div()
             .size_full()
             .flex()
@@ -1295,26 +1444,128 @@ impl QuarryWindow {
             .child(
                 v_flex()
                     .w(px(520.0))
-                    .gap_3()
-                    .child(div().text_lg().text_color(t.text_primary).child("Connect a database"))
-                    .child(Input::new(&self.onboard_input))
+                    .gap_5()
                     .child(
-                        div()
-                            .text_sm()
-                            .text_color(t.text_muted)
-                            .child("A URL like postgres://user@host/db, a file path, or drop a .sqlite file here"),
-                    )
-                    .child(
-                        h_flex()
+                        v_flex()
                             .gap_2()
                             .child(
-                                zbutton("onboard-form").pad_sm()
-                                    .icon(IconName::Settings2)
-                                    .label("More options")
-                                    .small()
-                                    .on_click(cx.listener(|this, _, window, cx| this.open_add_conn(window, cx))),
+                                div()
+                                    .text_lg()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(t.text_primary)
+                                    .child("Connect a database"),
+                            )
+                            .child(Input::new(&self.onboard_input))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(t.text_muted)
+                                    .child("Paste a URL like postgres://user@host/db, a file path, or drop a .sqlite file here"),
+                            )
+                            .child(
+                                h_flex()
+                                    .pt_1()
+                                    .gap_2()
+                                    .child(
+                                        zbutton("onboard-form")
+                                            .pad_sm()
+                                            .icon(IconName::Settings2)
+                                            .label("More options")
+                                            .small()
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.open_add_conn(window, cx)
+                                            })),
+                                    )
+                                    .child(
+                                        zbutton("onboard-new-query")
+                                            .pad_sm()
+                                            .icon(IconName::SquareTerminal)
+                                            .label("New query")
+                                            .ghost()
+                                            .small()
+                                            .tooltip(crate::ui::format_keys("New query (⌘N)"))
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.new_query(&NewQuery, window, cx)
+                                            })),
+                                    )
+                                    .child(
+                                        zbutton("onboard-open-file")
+                                            .pad_sm()
+                                            .icon(IconName::FolderOpen)
+                                            .label("Open SQL")
+                                            .ghost()
+                                            .small()
+                                            .tooltip(crate::ui::format_keys("Open file (⌘O)"))
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.open_sql_file(window, cx)
+                                            })),
+                                    ),
                             ),
-                    ),
+                    )
+                    .when(!saved.is_empty(), |d| {
+                        d.child(
+                            v_flex()
+                                .gap_1p5()
+                                .pt_3()
+                                .border_t_1()
+                                .border_color(t.border)
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(t.text_muted)
+                                        .pb_1()
+                                        .child("Saved connections"),
+                                )
+                                .children(saved.into_iter().map(|conn| {
+                                    let id = conn.id.clone();
+                                    let name = conn.name.clone();
+                                    let env = conn.env.name();
+                                    let env_c = match conn.env {
+                                        Environment::Local => t.success,
+                                        Environment::Staging => t.warning,
+                                        Environment::Prod => t.danger,
+                                    };
+                                    let db_icon = crate::db_icons::database_icon(&conn.driver, t.text_muted);
+                                    h_flex()
+                                        .id(ElementId::Name(format!("onboard-conn-{}", conn.id).into()))
+                                        .px_2p5()
+                                        .py_1p5()
+                                        .rounded_md()
+                                        .items_center()
+                                        .justify_between()
+                                        .cursor_pointer()
+                                        .hover(|s| s.bg(t.bg_hover))
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            this.connect_saved(id.clone(), window, cx);
+                                        }))
+                                        .child(
+                                            h_flex()
+                                                .items_center()
+                                                .gap_2()
+                                                .child(db_icon)
+                                                .child(
+                                                    div()
+                                                        .text_sm()
+                                                        .text_color(t.text_primary)
+                                                        .child(name),
+                                                ),
+                                        )
+                                        .child(
+                                            h_flex()
+                                                .items_center()
+                                                .gap_1p5()
+                                                .child(div().size(px(6.0)).rounded_full().bg(env_c))
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(t.text_muted)
+                                                        .child(env),
+                                                ),
+                                        )
+                                })),
+                        )
+                    }),
             )
             .into_any_element()
     }
@@ -2225,6 +2476,7 @@ impl Render for QuarryWindow {
         let peek = self.render_peek(cx);
         let prod_confirm = self.render_prod_confirm(cx);
         let close_confirm = self.render_close_confirm(cx);
+        let master_pw_modal = self.render_master_pw_modal(cx);
         let dock_overlay = self.render_dock_overlay(cx);
         // While ⌃Tab is held, the main area previews the highlighted tab; letting go makes it active
         let previewed = self
@@ -2447,6 +2699,7 @@ impl Render for QuarryWindow {
             .children(prod_confirm)
             .children(settings_modal)
             .children(close_confirm)
+            .children(master_pw_modal)
             .when_some(
                 self.grid_menu.as_ref().map(|(p, m, _)| (*p, m.clone())),
                 |this, (pos, menu)| {
@@ -2457,10 +2710,11 @@ impl Render for QuarryWindow {
                 },
             )
             .when_some(self.state.toast_message.clone(), |this, (msg, error)| {
+                let full_msg = msg.clone();
                 this.child(
                     div()
                         .absolute()
-                        .bottom(px(64.0))
+                        .bottom(px(40.0))
                         .right(px(16.0))
                         .max_w(px(480.0))
                         .px_3()
@@ -2473,8 +2727,8 @@ impl Render for QuarryWindow {
                         .text_sm()
                         .text_color(t.text_primary)
                         .flex()
-                        .items_start()
-                        .gap_2()
+                        .items_center()
+                        .gap_3()
                         .when(error, |d| {
                             d.child(
                                 gpui::component::Icon::new(IconName::CircleX)
@@ -2496,6 +2750,25 @@ impl Render for QuarryWindow {
                                 },
                             )
                         })
+                        .child(
+                            zbutton("toast-copy")
+                                .flex_shrink_0()
+                                .pad_xs()
+                                .icon(IconName::Copy)
+                                .label("Copy")
+                                .text_color(t.text_primary)
+                                .outline()
+                                .small()
+                                .tooltip("Copy message")
+                                .on_click({
+                                    let full = full_msg.clone();
+                                    move |_, _, cx| {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(
+                                            full.clone(),
+                                        ))
+                                    }
+                                }),
+                        )
                         .when_some(self.toast_reveal.clone(), |this, path| {
                             this.child(
                                 div()
@@ -3140,6 +3413,7 @@ fn main() {
             grid::bind_keys(cx);
             menus::set_app_menus(cx);
             let options = WindowOptions {
+                window_bounds: layout::window_bounds(),
                 titlebar: Some(TitlebarOptions {
                     title: None, // Custom unified titlebar with cross-platform OS traffic light offset
                     appears_transparent: true,
@@ -3154,19 +3428,24 @@ fn main() {
                     QuarryWindow::new(window, cx)
                 });
                 let weak = entity.downgrade();
-                window.on_window_should_close(cx, move |_window, cx| {
-                    weak.update(cx, |this, cx| {
-                        if this.force_close {
-                            true
-                        } else if this.has_unsaved_changes(cx) {
-                            this.confirm_close_open = true;
-                            cx.notify();
-                            false
-                        } else {
-                            true
-                        }
-                    })
-                    .unwrap_or(true)
+                window.on_window_should_close(cx, move |window, cx| {
+                    let should_close = weak
+                        .update(cx, |this, cx| {
+                            if this.force_close {
+                                true
+                            } else if this.has_unsaved_changes(cx) {
+                                this.confirm_close_open = true;
+                                cx.notify();
+                                false
+                            } else {
+                                true
+                            }
+                        })
+                        .unwrap_or(true);
+                    if should_close {
+                        layout::set_window_bounds(window.window_bounds());
+                    }
+                    should_close
                 });
                 entity
             })
