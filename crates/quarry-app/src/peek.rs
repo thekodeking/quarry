@@ -182,7 +182,7 @@ impl QuarryWindow {
             .p_3()
             .gap_2()
             .rounded(px(crate::ui::RADIUS_LG))
-            .bg(t.bg_sidebar)
+            .bg(crate::theme::Theme::solid(t.bg_sidebar))
             .border_1()
             .border_color(t.border)
             .shadow_lg()

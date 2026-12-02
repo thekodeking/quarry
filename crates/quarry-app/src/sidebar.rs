@@ -116,6 +116,7 @@ impl Sidebar {
         let mut last_env = None;
         for (conn_ix, conn) in conns {
             if last_env != Some(conn.env) {
+                let is_first_group = last_env.is_none();
                 last_env = Some(conn.env);
                 let color = match conn.env {
                     Environment::Local => theme.success,
@@ -124,8 +125,9 @@ impl Sidebar {
                 };
                 tree = tree.child(
                     h_flex()
-                        .px_2()
-                        .pt_2()
+                        .px_2p5()
+                        .when(is_first_group, |d| d.pt_1p5())
+                        .when(!is_first_group, |d| d.pt_3())
                         .pb_1()
                         .gap_1p5()
                         .items_center()
@@ -135,7 +137,7 @@ impl Sidebar {
                                 .text_xs()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.text_muted)
-                                .child(conn.env.name()),
+                                .child(conn.env.name().to_uppercase()),
                         ),
                 );
             }

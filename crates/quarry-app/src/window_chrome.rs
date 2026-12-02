@@ -158,6 +158,7 @@ impl QuarryWindow {
                                         this.new_query(&NewQuery, window, cx)
                                     })),
                             )
+                            .child(div().w(px(1.)).h(px(12.)).mx_0p5().bg(t.border))
                             .child(
                                 zbutton("titlebar-toggle-sidebar")
                                     .icon(IconName::Columns2)
