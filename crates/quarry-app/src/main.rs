@@ -3416,6 +3416,8 @@ fn main() {
                     appears_transparent: true,
                     traffic_light_position: Some(point(px(12.0), px(12.0))),
                 }),
+                // Matches quarry.desktop so Linux docks show the app icon for the running window
+                app_id: Some("quarry".into()),
                 ..Default::default()
             };
 
