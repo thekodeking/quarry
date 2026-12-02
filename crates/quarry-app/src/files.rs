@@ -210,9 +210,9 @@ impl QuarryWindow {
         {
             self.state.active_tab_index = ix;
         } else {
-            match std::fs::read_to_string(&path) {
+            match read_sql_file_for_editor(&path) {
                 Ok(sql) => self.open_query_tab_with(&sql, Some(path), window, cx),
-                Err(e) => self.toast(format!("Couldn't open {}: {}", path.display(), e), true, cx),
+                Err(msg) => self.toast(msg, true, cx),
             }
         }
         cx.notify();
@@ -381,14 +381,12 @@ impl QuarryWindow {
                         this.connect_address(&path.to_string_lossy(), window, cx);
                         continue;
                     }
-                    match std::fs::read_to_string(&path) {
+                    match read_sql_file_for_editor(&path) {
                         Ok(sql) => {
                             remember_file(&path);
                             this.open_query_tab_with(&sql, Some(path), window, cx)
                         }
-                        Err(e) => {
-                            this.toast(format!("Couldn't open {}: {}", path.display(), e), true, cx)
-                        }
+                        Err(msg) => this.toast(msg, true, cx),
                     }
                 }
             })
@@ -566,6 +564,14 @@ impl QuarryWindow {
                 }
                 continue;
             }
+            if tab.sql.len() as u64 > MAX_EDITOR_FILE_BYTES {
+                tracing::warn!(
+                    "Skipping oversized tab '{}' ({} bytes) during session restore",
+                    tab.title,
+                    tab.sql.len()
+                );
+                continue;
+            }
             self.open_query_tab_with(&tab.sql, tab.file.clone(), window, cx);
             if let Some(Tab::Query {
                 title,
@@ -582,7 +588,7 @@ impl QuarryWindow {
                 *schema = tab.schema;
                 *row_limit = tab.row_limit;
                 // A file-backed tab is "dirty" if its text differs from what's on disk
-                if let Some(disk) = file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()) {
+                if let Some(disk) = file.as_ref().and_then(|f| read_sql_file_for_editor(f).ok()) {
                     *saved_text = disk;
                 }
             }
@@ -614,6 +620,24 @@ fn is_sqlite_db(path: &std::path::Path) -> bool {
         && &header == b"SQLite format 3\0"
 }
 
+/// Maximum `.sql` file size (5 MB) loaded into the query editor; larger files
+/// (such as database dumps) should be streamed with "Run SQL File…".
+const MAX_EDITOR_FILE_BYTES: u64 = 5 * 1024 * 1024;
+
+fn read_sql_file_for_editor(path: &std::path::Path) -> Result<String, String> {
+    let meta = std::fs::metadata(path)
+        .map_err(|e| format!("Couldn't open {}: {}", path.display(), e))?;
+    if meta.len() > MAX_EDITOR_FILE_BYTES {
+        let mb = meta.len() as f64 / (1024.0 * 1024.0);
+        return Err(format!(
+            "{} is too large for the editor ({mb:.1} MB). Use \"Run SQL File…\" to stream it instead.",
+            path.display()
+        ));
+    }
+    std::fs::read_to_string(path)
+        .map_err(|e| format!("Couldn't open {}: {}", path.display(), e))
+}
+
 #[cfg(test)]
 mod sqlite_header_tests {
     #[test]
@@ -625,5 +649,33 @@ mod sqlite_header_tests {
         std::fs::write(&sql, b"select 1;").unwrap();
         assert!(super::is_sqlite_db(&db));
         assert!(!super::is_sqlite_db(&sql));
+    }
+
+    #[test]
+    fn rejects_oversized_sql_file_for_editor() {
+        let dir = std::env::temp_dir().join("quarry_test_oversized_sql");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("big.sql");
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(super::MAX_EDITOR_FILE_BYTES + 1).unwrap();
+
+        let err = super::read_sql_file_for_editor(&path).unwrap_err();
+        assert!(err.contains("too large for the editor"), "got: {err}");
+        assert!(err.contains("Run SQL File"), "got: {err}");
+
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn reads_normal_sql_file_for_editor() {
+        let dir = std::env::temp_dir().join("quarry_test_normal_sql");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("small.sql");
+        std::fs::write(&path, "SELECT 1;").unwrap();
+
+        let sql = super::read_sql_file_for_editor(&path).unwrap();
+        assert_eq!(sql, "SELECT 1;");
+
+        let _ = std::fs::remove_file(&path);
     }
 }
