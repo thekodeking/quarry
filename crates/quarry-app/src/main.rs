@@ -3419,7 +3419,9 @@ fn main() {
             let options = WindowOptions {
                 window_bounds: layout::window_bounds(),
                 titlebar: Some(TitlebarOptions {
-                    title: None, // Custom unified titlebar with cross-platform OS traffic light offset
+                    // Custom unified titlebar draws the chrome; Linux still needs a WM_NAME so
+                    // window managers, taskbars and `xdotool search --name` can find the window.
+                    title: cfg!(target_os = "linux").then(|| "Quarry".into()),
                     appears_transparent: true,
                     traffic_light_position: Some(point(px(12.0), px(12.0))),
                 }),
