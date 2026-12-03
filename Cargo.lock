@@ -5889,7 +5889,7 @@ dependencies = [
 
 [[package]]
 name = "quarry-app"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "argon2",
@@ -5919,7 +5919,7 @@ dependencies = [
 
 [[package]]
 name = "quarry-core"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5946,7 +5946,7 @@ dependencies = [
 
 [[package]]
 name = "quarry-sql"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "criterion",

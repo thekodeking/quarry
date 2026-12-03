@@ -1,13 +1,9 @@
 [workspace]
 resolver = "2"
-members = [
-    "crates/quarry-core",
-    "crates/quarry-sql",
-    "crates/quarry-app",
-]
+members = ["crates/quarry-core", "crates/quarry-sql", "crates/quarry-app"]
 
 [workspace.package]
-version = "0.2.2"
+version = "0.2.3"
 edition = "2021"
 license = "GPL-3.0-or-later"
 authors = ["Krishna"]
@@ -18,18 +14,33 @@ quarry-core = { path = "crates/quarry-core" }
 quarry-sql = { path = "crates/quarry-sql" }
 tokio = { version = "1.43", features = ["full"] }
 rusqlite = { version = "0.40", features = ["bundled", "chrono", "serde_json"] }
-tokio-postgres = { version = "0.7", features = ["with-chrono-0_4", "with-serde_json-1"] }
+tokio-postgres = { version = "0.7", features = [
+  "with-chrono-0_4",
+  "with-serde_json-1",
+] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 chrono = { version = "0.4", features = ["serde"] }
 async-trait = "0.1"
 futures-util = "0.3"
 # Rustls TLS for Postgres and MySQL
-mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust", "default-rustls-ring"] }
-tokio-postgres-rustls = { version = "0.14", default-features = false, features = ["ring", "webpki-roots"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+mysql_async = { version = "0.37", default-features = false, features = [
+  "minimal-rust",
+  "default-rustls-ring",
+] }
+tokio-postgres-rustls = { version = "0.14", default-features = false, features = [
+  "ring",
+  "webpki-roots",
+] }
+rustls = { version = "0.23", default-features = false, features = [
+  "ring",
+  "std",
+] }
 webpki-roots = "1.0"
-tiberius = { version = "0.13", default-features = false, features = ["tds73", "chrono"] }
+tiberius = { version = "0.13", default-features = false, features = [
+  "tds73",
+  "chrono",
+] }
 tokio-util = { version = "0.7", features = ["compat"] }
 # Loads Oracle Instant Client at connect time; builds without it
 oracle = "0.6"
@@ -38,7 +49,9 @@ argon2 = "0.5"
 anyhow = "1.0"
 thiserror = "2.0"
 # gpui-kit re-exports gpui (gpui-pre) plus platform + components; aliased so `use gpui::*` stays
-gpui = { package = "gpui-kit", version = "=0.7.1", features = ["tree-sitter-sql"] }
+gpui = { package = "gpui-kit", version = "=0.7.1", features = [
+  "tree-sitter-sql",
+] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1.11", features = ["v4"] }
@@ -47,7 +60,9 @@ keyring = "4.2"
 lsp-types = { version = "0.97", features = ["proposed"] }
 sqlformat = "0.5"
 trash = "5.2"
-criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+criterion = { version = "0.5", default-features = false, features = [
+  "cargo_bench_support",
+] }
 tree-sitter = { version = "0.26", default-features = false }
 tree-sitter-sequel = "0.3"
 
