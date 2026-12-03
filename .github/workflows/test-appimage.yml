@@ -1,0 +1,120 @@
+name: Test AppImage
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: 'GitHub repository URL for data/Quarry (defaults to https://github.com/<repo>)'
+        required: false
+
+concurrency:
+  group: test-appimage-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  DISPLAY: :99
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  WORKER_TIMEOUT: 600 # seconds per app; must stay below the job's timeout-minutes
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout AppImage/appimage.github.io
+        uses: actions/checkout@v4
+        with:
+          repository: AppImage/appimage.github.io
+          path: appimage-hub
+          fetch-depth: 1
+
+      - name: Install APT Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            sudo imagemagick libasound2-dev pulseaudio-utils alsa-utils alsa-oss \
+            libjack0 desktop-file-utils xmlstarlet xsel xterm xvfb icewm \
+            x11-utils x11-apps netpbm xdotool libgl1-mesa-dri libgl1-mesa-dev \
+            mesa-utils mesa-vulkan-drivers libosmesa6 libsdl1.2-dev libsdl2-2.0-0 \
+            fonts-wqy-microhei libfile-mimeinfo-perl tesseract-ocr tesseract-ocr-eng \
+            tesseract-ocr-chi-sim tesseract-ocr-ara tesseract-ocr-rus tesseract-ocr-ell \
+            libfuse2 stalonetray
+
+      - name: Cache test dependencies
+        uses: actions/cache@v4
+        with:
+          path: appimage-hub/deps
+          key: test-deps-${{ hashFiles('appimage-hub/code/fetch-deps.sh') }}
+
+      - name: Fetch test dependencies
+        working-directory: appimage-hub
+        run: |
+          bash code/fetch-deps.sh
+          cp -a deps/. .
+
+      - name: Install dependencies
+        working-directory: appimage-hub
+        shell: bash
+        run: |
+          sudo bash code/prep-dummy-soundcard.sh
+          sudo gem install dupervisor -v 1.0.5
+          sudo npm install -g asar
+
+      - name: Run appimage.github.io worker test
+        id: main
+        working-directory: appimage-hub
+        env:
+          APP_URL: ${{ inputs.app_url }}
+        run: |
+          touch .test-start
+          mkdir -p "$HOME/.icewm"
+          cat > "$HOME/.icewm/preferences" <<EOF
+          ShowTaskBar = 0
+          TaskBarAutoHide = 1
+          TaskBarShowWorkspaces = 0
+          TaskBarShowAllWindows = 0
+          TaskBarShowClock = 0
+          TaskBarShowMailboxStatus = 0
+          TaskBarShowCPUStatus = 0
+          TaskBarShowWindowListMenu = 0
+          EOF
+          Xvfb :99 -screen 0 800x600x24 >/dev/null 2>&1 &
+
+          URL="${APP_URL:-https://github.com/${{ github.repository }}}"
+          echo "$URL" > data/Quarry
+
+          export STRICT=true
+          timeout --kill-after=30 "$WORKER_TIMEOUT" bash -e code/worker.sh "$(readlink -f data/Quarry)" 2>&1 | tee -a log.txt
+          EXIT_CODE=${PIPESTATUS[0]}
+          if [ $EXIT_CODE -eq 124 ] || [ $EXIT_CODE -eq 137 ]; then
+            echo "ERROR: Timed out after $WORKER_TIMEOUT seconds while testing data/Quarry" | tee -a log.txt
+          fi
+          killall Xvfb || true
+          exit $EXIT_CODE
+
+      - name: Collect result
+        if: always()
+        working-directory: appimage-hub
+        run: |
+          mkdir -p pr-result
+          cp log.txt pr-result/ 2>/dev/null || true
+          if [ "${{ steps.main.outcome }}" = success ]; then
+            find database -type f -path '*/screenshot.png' -newer .test-start -print | while IFS= read -r screenshot; do
+              appname=$(basename "$(dirname "$screenshot")" | tr -cd 'A-Za-z0-9._-')
+              cp "$screenshot" "pr-result/${appname}.png"
+            done
+          else
+            cp failure-screens/*.png pr-result/ 2>/dev/null || true
+            bash code/diagnose.sh --excerpt log.txt > pr-result/error.txt || true
+          fi
+          bash code/diagnose.sh log.txt > pr-result/hints.md || true
+          ls -la pr-result/
+
+      - name: Upload result
+        if: always() && hashFiles('appimage-hub/pr-result/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: appimage-test-result
+          path: appimage-hub/pr-result/
+          retention-days: 7
