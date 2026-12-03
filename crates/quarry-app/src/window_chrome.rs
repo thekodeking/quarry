@@ -5,9 +5,9 @@
 
 use super::*;
 use gpui::component::{
-    Sizable as _,
     button::{Button, ButtonVariants as _},
     menu::DropdownMenu as _,
+    Sizable as _,
 };
 
 fn append_menu_item(
@@ -16,9 +16,9 @@ fn append_menu_item(
 ) -> gpui::component::menu::PopupMenu {
     match item {
         gpui::OwnedMenuItem::Separator => menu.separator(),
-        gpui::OwnedMenuItem::Action { name, action, .. } => {
-            menu.item(gpui::component::menu::PopupMenuItem::new(name.clone()).action(action.boxed_clone()))
-        }
+        gpui::OwnedMenuItem::Action { name, action, .. } => menu.item(
+            gpui::component::menu::PopupMenuItem::new(name.clone()).action(action.boxed_clone()),
+        ),
         gpui::OwnedMenuItem::Submenu(sub) => {
             let mut m = menu;
             for child in &sub.items {
@@ -76,7 +76,11 @@ impl QuarryWindow {
     }
 
     /// Where you are, and the one box that does everything (⌘K)
-    pub(crate) fn render_titlebar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn render_titlebar(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let t = &self.theme;
         // macOS: clear the traffic lights; elsewhere a normal gutter
         #[cfg(target_os = "macos")]
@@ -246,9 +250,7 @@ impl QuarryWindow {
                                     .ghost()
                                     .small()
                                     .tooltip(crate::ui::format_keys("Settings (⌘,)"))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.open_settings(cx)
-                                    })),
+                                    .on_click(cx.listener(|this, _, _, cx| this.open_settings(cx))),
                             ),
                     )
                     .when(cfg!(target_os = "windows"), |d| {
@@ -321,8 +323,7 @@ impl QuarryWindow {
                         )
                         .on_click(cx.listener(|this, _, _, cx| {
                             if this.state.sidebar_visible
-                                && this.state.sidebar_tab
-                                    == crate::state::SidebarTab::Connections
+                                && this.state.sidebar_tab == crate::state::SidebarTab::Connections
                             {
                                 this.state.sidebar_visible = false;
                             } else {
@@ -432,9 +433,17 @@ impl QuarryWindow {
             IconName::WindowMaximize
         };
         [
-            ("caption-min", IconName::WindowMinimize, WindowControlArea::Min),
+            (
+                "caption-min",
+                IconName::WindowMinimize,
+                WindowControlArea::Min,
+            ),
             ("caption-max", max_icon, WindowControlArea::Max),
-            ("caption-close", IconName::WindowClose, WindowControlArea::Close),
+            (
+                "caption-close",
+                IconName::WindowClose,
+                WindowControlArea::Close,
+            ),
         ]
         .map(|(id, icon, area)| {
             let close = matches!(area, WindowControlArea::Close);

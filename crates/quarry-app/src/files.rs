@@ -625,8 +625,8 @@ fn is_sqlite_db(path: &std::path::Path) -> bool {
 const MAX_EDITOR_FILE_BYTES: u64 = 5 * 1024 * 1024;
 
 fn read_sql_file_for_editor(path: &std::path::Path) -> Result<String, String> {
-    let meta = std::fs::metadata(path)
-        .map_err(|e| format!("Couldn't open {}: {}", path.display(), e))?;
+    let meta =
+        std::fs::metadata(path).map_err(|e| format!("Couldn't open {}: {}", path.display(), e))?;
     if meta.len() > MAX_EDITOR_FILE_BYTES {
         let mb = meta.len() as f64 / (1024.0 * 1024.0);
         return Err(format!(
@@ -634,8 +634,7 @@ fn read_sql_file_for_editor(path: &std::path::Path) -> Result<String, String> {
             path.display()
         ));
     }
-    std::fs::read_to_string(path)
-        .map_err(|e| format!("Couldn't open {}: {}", path.display(), e))
+    std::fs::read_to_string(path).map_err(|e| format!("Couldn't open {}: {}", path.display(), e))
 }
 
 #[cfg(test)]

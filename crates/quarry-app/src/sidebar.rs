@@ -548,9 +548,9 @@ impl Sidebar {
                         .ghost()
                         .xsmall()
                         .tooltip(format_keys("Open file (⌘O)"))
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_sql_file(window, cx)
-                        })),
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.open_sql_file(window, cx)),
+                        ),
                 )
         } else {
             h_flex()
@@ -562,9 +562,9 @@ impl Sidebar {
                         .ghost()
                         .small()
                         .tooltip(format_keys("New connection (⇧⌘N)"))
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.open_add_conn(window, cx)
-                        })),
+                        .on_click(
+                            cx.listener(move |this, _, window, cx| this.open_add_conn(window, cx)),
+                        ),
                 )
                 .when(state.session.is_some(), |d| {
                     d.child(
@@ -573,14 +573,12 @@ impl Sidebar {
                             .ghost()
                             .small()
                             .tooltip("Refresh schema")
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.refresh_catalog(window, cx)
-                            })),
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.refresh_catalog(window, cx)),
+                            ),
                     )
                 })
-                .child(
-                    div().w(px(1.)).h(px(12.)).mx_0p5().bg(theme.border),
-                )
+                .child(div().w(px(1.)).h(px(12.)).mx_0p5().bg(theme.border))
                 .child(
                     zbutton("sidebar-collapse-all")
                         .icon(IconName::ChevronsUp)

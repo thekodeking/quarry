@@ -47,7 +47,11 @@ pub struct VimEngine {
 
 impl VimEngine {
     /// Resolves a [`TextObject`] byte range around `cursor` in `buffer`.
-    pub fn text_object_range(buffer: &Buffer, cursor: usize, obj: TextObject) -> Option<Range<usize>> {
+    pub fn text_object_range(
+        buffer: &Buffer,
+        cursor: usize,
+        obj: TextObject,
+    ) -> Option<Range<usize>> {
         let s = buffer.as_str();
         let pos = cursor.min(s.len());
         match obj {

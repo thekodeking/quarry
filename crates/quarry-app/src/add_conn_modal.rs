@@ -191,11 +191,9 @@ impl AddConnModal {
                         ),
                     )
                     .child(
-                        div().w(px(72.0)).child(
-                            Input::new(&ssh_inputs[1])
-                                .text_sm()
-                                .px_3(),
-                        ),
+                        div()
+                            .w(px(72.0))
+                            .child(Input::new(&ssh_inputs[1]).text_sm().px_3()),
                     );
 
                 rows.push(form_row(
@@ -321,21 +319,23 @@ impl AddConnModal {
                                 if keys.len() == 1 { "" } else { "s" }
                             ))),
                     ),
-                    crate::ssh::SshAgentStatus::Empty => Some(
-                        h_flex()
-                            .items_center()
-                            .gap_2()
-                            .px_3()
-                            .py_2()
-                            .rounded(px(crate::ui::RADIUS_MD))
-                            .bg(t.bg_surface)
-                            .border_1()
-                            .border_color(t.border)
-                            .child(Icon::new(IconName::Key).xsmall().text_color(t.text_muted))
-                            .child(div().text_xs().text_color(t.text_secondary).child(
-                                "ssh-agent active (0 keys loaded — add keys with ssh-add)",
-                            )),
-                    ),
+                    crate::ssh::SshAgentStatus::Empty => {
+                        Some(
+                            h_flex()
+                                .items_center()
+                                .gap_2()
+                                .px_3()
+                                .py_2()
+                                .rounded(px(crate::ui::RADIUS_MD))
+                                .bg(t.bg_surface)
+                                .border_1()
+                                .border_color(t.border)
+                                .child(Icon::new(IconName::Key).xsmall().text_color(t.text_muted))
+                                .child(div().text_xs().text_color(t.text_secondary).child(
+                                    "ssh-agent active (0 keys loaded — add keys with ssh-add)",
+                                )),
+                        )
+                    }
                     crate::ssh::SshAgentStatus::Unavailable(_) => {
                         if state.add_conn_ssh_auth == crate::ssh::SshAuthMode::Agent {
                             Some(
@@ -348,7 +348,11 @@ impl AddConnModal {
                                     .bg(t.bg_surface)
                                     .border_1()
                                     .border_color(t.border)
-                                    .child(Icon::new(IconName::CircleAlert).xsmall().text_color(t.warning))
+                                    .child(
+                                        Icon::new(IconName::CircleAlert)
+                                            .xsmall()
+                                            .text_color(t.warning),
+                                    )
                                     .child(div().text_xs().text_color(t.text_secondary).child(
                                         "No ssh-agent detected; switch to Private Key or Password",
                                     )),

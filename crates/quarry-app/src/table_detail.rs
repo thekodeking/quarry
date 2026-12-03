@@ -154,7 +154,11 @@ impl QuarryWindow {
                             this.set_table_view(view, window, cx)
                         }),
                     )
-                    .child(gpui::component::Icon::new(icon).xsmall().when(on, |i| i.text_color(t.accent)))
+                    .child(
+                        gpui::component::Icon::new(icon)
+                            .xsmall()
+                            .when(on, |i| i.text_color(t.accent)),
+                    )
                     .child(label)
             }))
     }

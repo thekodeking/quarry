@@ -145,7 +145,8 @@ impl QuarryWindow {
             table,
         };
 
-        let dir = std::env::home_dir().map(|h| h.join("Downloads"))
+        let dir = std::env::home_dir()
+            .map(|h| h.join("Downloads"))
             .unwrap_or_default();
         let path_rx = cx.prompt_for_new_path(
             &dir,
@@ -215,7 +216,8 @@ impl QuarryWindow {
         if session.dumper().is_none() {
             return self.toast("This database can't be dumped yet", true, cx);
         }
-        let dir = std::env::home_dir().map(|h| h.join("Downloads"))
+        let dir = std::env::home_dir()
+            .map(|h| h.join("Downloads"))
             .unwrap_or_default();
         let stem = profile.name.replace(['/', ':', ' '], "_");
         let path_rx = cx.prompt_for_new_path(&dir, Some(&format!("{stem}.sql")));

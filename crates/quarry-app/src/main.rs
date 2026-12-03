@@ -311,18 +311,13 @@ impl QuarryWindow {
             master_pw_input.update(cx, |i, cx| i.focus(window, cx));
         }
         let ssh_inputs = [
-            cx.new(|cx| {
-                InputState::new(window, cx).placeholder("bastion.example.com")
-            }),
+            cx.new(|cx| InputState::new(window, cx).placeholder("bastion.example.com")),
             cx.new(|cx| InputState::new(window, cx).placeholder("22")),
             cx.new(|cx| InputState::new(window, cx).placeholder("SSH user")),
             cx.new(|cx| {
-                InputState::new(window, cx)
-                    .placeholder("Private key file (e.g. ~/.ssh/id_ed25519)")
+                InputState::new(window, cx).placeholder("Private key file (e.g. ~/.ssh/id_ed25519)")
             }),
-            cx.new(|cx| {
-                InputState::new(window, cx).placeholder("SSH password or key passphrase")
-            }),
+            cx.new(|cx| InputState::new(window, cx).placeholder("SSH password or key passphrase")),
             cx.new(|cx| {
                 InputState::new(window, cx)
                     .placeholder("Jump host (optional, e.g. jump.example.com)")
@@ -338,7 +333,10 @@ impl QuarryWindow {
                         this.state.command_bar_selected_index = 0;
                         // ">", "/" or "#" typed first switches scope; the character itself is dropped
                         let value = this.command_input.read(cx).value();
-                        let scope = value.chars().next().and_then(crate::command_bar::Scope::from_prefix);
+                        let scope = value
+                            .chars()
+                            .next()
+                            .and_then(crate::command_bar::Scope::from_prefix);
                         if let (Some(scope), None) = (scope, &this.state.usages) {
                             let rest = value[1..].to_string();
                             this.set_command_scope(scope, window, cx);
@@ -705,9 +703,7 @@ impl QuarryWindow {
                 ..
             } if f.extension().is_some_and(|e| e == "json") => div()
                 .size_full()
-                .child(
-                    div().size_full().child(editor.clone()),
-                )
+                .child(div().size_full().child(editor.clone()))
                 .into_any_element(),
             // Editor over results, with a draggable divider. Until the first run the editor gets the whole tab.
             Tab::Query {
@@ -1732,16 +1728,20 @@ impl QuarryWindow {
         let id = format!("q-{}", uuid::Uuid::new_v4());
         // Every edit schedules a session save, so unsaved queries survive a restart (Q9)
         completion::lint_editor(&editor, &self.state.completion_catalog, cx);
-        let sub = cx.subscribe_in(&editor, window, |this, editor, ev: &InputEvent, window, cx| {
-            if matches!(ev, InputEvent::Change) {
-                if editor.read(cx).value().len() > 512 * 1024 {
-                    editor.update(cx, |e, cx| e.set_soft_wrap(false, window, cx));
+        let sub = cx.subscribe_in(
+            &editor,
+            window,
+            |this, editor, ev: &InputEvent, window, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    if editor.read(cx).value().len() > 512 * 1024 {
+                        editor.update(cx, |e, cx| e.set_soft_wrap(false, window, cx));
+                    }
+                    this.schedule_editor_intelligence(editor.clone(), cx);
+                    this.schedule_session_save(cx);
+                    cx.notify();
                 }
-                this.schedule_editor_intelligence(editor.clone(), cx);
-                this.schedule_session_save(cx);
-                cx.notify();
-            }
-        });
+            },
+        );
         self.tab_subscriptions.insert(format!("{id}:editor"), sub);
         self.tab_subscriptions.insert(
             format!("{id}:statement"),
@@ -3384,6 +3384,8 @@ fn main() {
         return;
     }
     crate::ssh::init_ssh_env();
+    #[cfg(target_os = "linux")]
+    hide_software_vulkan();
 
     crash_reporter::init();
     crash_reporter::add_breadcrumb("Quarry process started");
@@ -3459,6 +3461,54 @@ fn main() {
             })
             .unwrap();
         });
+}
+
+/// Software Vulkan (lavapipe) presents an all-black window on X11 without a GPU (Xvfb, VMs),
+/// while gpui's GL fallback on the same llvmpipe renders fine. gpui hardcodes its backends, so
+/// hide lavapipe from the Vulkan loader: real GPU drivers stay visible, and with none left wgpu
+/// picks GL. Must run before any thread starts (set_var).
+/// ponytail: lists only the loader's standard ICD dirs; a respected VK_ICD_FILENAMES/VK_DRIVER_FILES
+/// is left alone. Newer loaders could use VK_LOADER_DRIVERS_DISABLE, but jammy's 1.3.204 can't.
+#[cfg(target_os = "linux")]
+fn hide_software_vulkan() {
+    if std::env::var_os("VK_ICD_FILENAMES").is_some()
+        || std::env::var_os("VK_DRIVER_FILES").is_some()
+    {
+        return;
+    }
+    let home = std::env::var("HOME").unwrap_or_default();
+    let data =
+        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    let config = std::env::var("XDG_CONFIG_DIRS").unwrap_or_else(|_| "/etc/xdg".into());
+    let dirs = config
+        .split(':')
+        .chain(["/etc"])
+        .chain(data.split(':'))
+        .map(|d| format!("{d}/vulkan/icd.d"))
+        .chain([format!("{home}/.local/share/vulkan/icd.d")]);
+    let (mut lavapipe, mut keep) = (false, Vec::new());
+    for dir in dirs {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().contains("lvp"))
+            {
+                lavapipe = true;
+            } else if path.extension().is_some_and(|e| e == "json") {
+                keep.push(path.to_string_lossy().into_owned());
+            }
+        }
+    }
+    if lavapipe {
+        // An empty list means "search as usual", so name a file that isn't there instead
+        let list = if keep.is_empty() {
+            "/dev/null/none".into()
+        } else {
+            keep.join(":")
+        };
+        std::env::set_var("VK_ICD_FILENAMES", list);
+    }
 }
 
 fn os_is_dark(window: &Window) -> bool {

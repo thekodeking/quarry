@@ -37,10 +37,7 @@ pub struct SshConfig {
 impl SshConfig {
     pub fn effective_auth_mode(&self) -> SshAuthMode {
         if self.auth_mode == SshAuthMode::Agent
-            && self
-                .key_path
-                .as_ref()
-                .is_some_and(|k| !k.trim().is_empty())
+            && self.key_path.as_ref().is_some_and(|k| !k.trim().is_empty())
         {
             SshAuthMode::Key
         } else {
@@ -85,7 +82,11 @@ impl Tunnel {
     }
 
     /// Tests whether an SSH tunnel can be established to the remote target.
-    pub fn test_connection(cfg: &SshConfig, remote_host: &str, remote_port: u16) -> Result<(), String> {
+    pub fn test_connection(
+        cfg: &SshConfig,
+        remote_host: &str,
+        remote_port: u16,
+    ) -> Result<(), String> {
         let _tunnel = Self::open(cfg, remote_host, remote_port)?;
         Ok(())
     }
@@ -629,7 +630,8 @@ mod tests {
     #[test]
     fn test_ssh_config_backwards_compatible() {
         // Old config format with key_path
-        let json_with_key = r#"{"host":"bastion.example.com","port":22,"user":"root","key_path":"~/.ssh/id_rsa"}"#;
+        let json_with_key =
+            r#"{"host":"bastion.example.com","port":22,"user":"root","key_path":"~/.ssh/id_rsa"}"#;
         let cfg: SshConfig = serde_json::from_str(json_with_key).unwrap();
         assert_eq!(cfg.effective_auth_mode(), SshAuthMode::Key);
         assert_eq!(cfg.port, 22);
@@ -662,7 +664,10 @@ mod tests {
 
         let err2 = "ssh: connect to host example.com port 22: Connection refused";
         let cleaned2 = clean_ssh_error(err2);
-        assert_eq!(cleaned2, "ssh: connect to host example.com port 22: Connection refused");
+        assert_eq!(
+            cleaned2,
+            "ssh: connect to host example.com port 22: Connection refused"
+        );
     }
 
     #[test]

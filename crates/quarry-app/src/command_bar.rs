@@ -423,10 +423,7 @@ impl CommandBar {
 
         // Typed SQL: running it is the top result
         let first_word = raw.split_whitespace().next().unwrap_or("").to_lowercase();
-        if all
-            && SQL_VERBS.contains(&first_word.as_str())
-            && raw.contains(' ')
-        {
+        if all && SQL_VERBS.contains(&first_word.as_str()) && raw.contains(' ') {
             push(
                 Some(10_000),
                 0,
@@ -887,14 +884,18 @@ impl CommandBar {
                 .absolute()
                 .inset_0()
                 // Tab / ⇧Tab switch scope (bound in menus.rs, ahead of the input's indent)
-                .on_action(cx.listener(|this, _: &crate::CommandScopeNext, window, cx| {
-                    let next = this.state.command_bar_scope.step(false);
-                    this.set_command_scope(next, window, cx);
-                }))
-                .on_action(cx.listener(|this, _: &crate::CommandScopePrev, window, cx| {
-                    let prev = this.state.command_bar_scope.step(true);
-                    this.set_command_scope(prev, window, cx);
-                }))
+                .on_action(
+                    cx.listener(|this, _: &crate::CommandScopeNext, window, cx| {
+                        let next = this.state.command_bar_scope.step(false);
+                        this.set_command_scope(next, window, cx);
+                    }),
+                )
+                .on_action(
+                    cx.listener(|this, _: &crate::CommandScopePrev, window, cx| {
+                        let prev = this.state.command_bar_scope.step(true);
+                        this.set_command_scope(prev, window, cx);
+                    }),
+                )
                 // Backspace in an empty box steps back to All
                 .capture_key_down(cx.listener(move |this, e: &KeyDownEvent, window, cx| {
                     let m = &e.keystroke.modifiers;
@@ -952,9 +953,7 @@ impl CommandBar {
                             .when(!usages, |d| {
                                 d.child(tabs.border_b_1().border_color(theme.border))
                             })
-                            .when(usages, |d| {
-                                d.child(div().h_px().bg(theme.border))
-                            })
+                            .when(usages, |d| d.child(div().h_px().bg(theme.border)))
                             .child(list.flex_1().min_h_0())
                             .child(
                                 h_flex()
