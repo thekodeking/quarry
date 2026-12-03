@@ -886,19 +886,22 @@ impl CommandBar {
             div()
                 .absolute()
                 .inset_0()
-                // Ahead of the modal's focus trap: Tab switches scope here, and backspace in an
-                // empty box steps back to All
+                // Tab / ⇧Tab switch scope (bound in menus.rs, ahead of the input's indent)
+                .on_action(cx.listener(|this, _: &crate::CommandScopeNext, window, cx| {
+                    let next = this.state.command_bar_scope.step(false);
+                    this.set_command_scope(next, window, cx);
+                }))
+                .on_action(cx.listener(|this, _: &crate::CommandScopePrev, window, cx| {
+                    let prev = this.state.command_bar_scope.step(true);
+                    this.set_command_scope(prev, window, cx);
+                }))
+                // Backspace in an empty box steps back to All
                 .capture_key_down(cx.listener(move |this, e: &KeyDownEvent, window, cx| {
                     let m = &e.keystroke.modifiers;
                     if m.platform || m.control || m.alt || this.state.usages.is_some() {
                         return;
                     }
                     match e.keystroke.key.as_str() {
-                        "tab" => {
-                            cx.stop_propagation();
-                            let next = this.state.command_bar_scope.step(m.shift);
-                            this.set_command_scope(next, window, cx);
-                        }
                         "backspace"
                             if this.state.command_bar_scope != Scope::All
                                 && key_input.read(cx).value().is_empty() =>

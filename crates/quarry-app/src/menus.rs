@@ -11,6 +11,9 @@ use gpui::{App, KeyBinding, Menu, MenuItem, OsAction};
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("secondary-k", ToggleCommandBar, None),
+        // The input binds tab to indent; in the command bar it switches scope
+        KeyBinding::new("tab", CommandScopeNext, Some("CommandBar > Input")),
+        KeyBinding::new("shift-tab", CommandScopePrev, Some("CommandBar > Input")),
         KeyBinding::new("secondary-enter", RunQuery, None),
         // Inputs map secondary-enter to "newline"; run the query instead.
         KeyBinding::new("secondary-enter", RunQuery, Some("Input")),
