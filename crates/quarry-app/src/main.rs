@@ -86,6 +86,8 @@ actions!(
     quarry,
     [
         ToggleCommandBar,
+        CommandScopeNext,
+        CommandScopePrev,
         RunQuery,
         RunAll,
         ReviewChanges,
