@@ -7,9 +7,15 @@ use super::*;
 
 impl TableDelegate for ResultSet {
     fn columns_count(&self, _: &App) -> usize {
-        self.order
+        let data_cols = self
+            .order
             .as_ref()
-            .map_or_else(|| self.result().map_or(0, |r| r.columns.len()), Vec::len)
+            .map_or_else(|| self.result().map_or(0, |r| r.columns.len()), Vec::len);
+        if data_cols == 0 {
+            0
+        } else {
+            data_cols + 1
+        }
     }
 
     fn rows_count(&self, _: &App) -> usize {
@@ -17,10 +23,16 @@ impl TableDelegate for ResultSet {
     }
 
     fn column(&self, col_ix: usize, _: &App) -> Column {
+        if col_ix == 0 {
+            let max_row = self.source.as_ref().map_or(0, |s| s.offset) + self.total_row_count();
+            let digits = max_row.max(1).to_string().len();
+            let width = (digits as f32 * 8.4 + 24.0).clamp(40.0, 80.0);
+            return Column::new("row-num", "#").width(px(width)).text_right();
+        }
         let r = self
             .result()
             .expect("column() is only called when columns exist");
-        let col_ix = self.actual(col_ix);
+        let col_ix = self.actual(col_ix - 1);
         let numeric = r
             .rows
             .first()
@@ -68,6 +80,20 @@ impl TableDelegate for ResultSet {
         _: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
+        if col_ix == 0 {
+            return div()
+                .id(("th", col_ix))
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_end()
+                .pr_1()
+                .text_color(self.colors.muted)
+                .child("#")
+                .into_any_element();
+        }
+        let col_ix = col_ix - 1;
+        let col_name = self.column(col_ix + 1, cx).name.clone();
         let grid = cx.entity().downgrade();
         div()
             .id(("th", col_ix))
@@ -88,7 +114,8 @@ impl TableDelegate for ResultSet {
             .when(self.is_numeric_column(self.actual(col_ix)), |d| {
                 d.justify_end()
             })
-            .child(self.column(col_ix, cx).name.clone())
+            .child(col_name)
+            .into_any_element()
     }
 
     fn perform_sort(
@@ -170,8 +197,23 @@ impl TableDelegate for ResultSet {
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
         let c = self.colors;
-        let display_col = col_ix;
-        let col_ix = self.actual(col_ix);
+        let mono = cx.theme().mono_font_family.clone();
+        if col_ix == 0 {
+            let row_num = self.source.as_ref().map_or(0, |s| s.offset) + row_ix + 1;
+            return div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_end()
+                .pr_1()
+                .font_family(mono)
+                .text_xs()
+                .text_color(c.muted)
+                .child(row_num.to_string())
+                .into_any_element();
+        }
+        let display_col = col_ix - 1;
+        let col_ix = self.actual(display_col);
         let is_selected = self.selected_cell == Some((row_ix, display_col));
         // Foreign-key cells look like links (F4 follows them)
         let is_fk = self.column_name(col_ix).is_some_and(|n| {
@@ -179,7 +221,6 @@ impl TableDelegate for ResultSet {
                 .as_ref()
                 .is_some_and(|s| s.foreign_keys.iter().any(|f| f.from_column == n))
         });
-        let mono = cx.theme().mono_font_family.clone();
         if let Some(ed) = self
             .editing
             .as_ref()

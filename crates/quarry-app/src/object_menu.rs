@@ -39,6 +39,7 @@ fn icon_for(label: &str) -> gpui::assets::IconName {
         "New Query" | "New Query on Table" => I::SquareTerminal,
         "Refresh Schema" => I::RefreshCw,
         "Connect" => I::Plug,
+        "Reconnect" => I::RefreshCw,
         "Disconnect" => I::Unplug,
         "Edit…" => I::Pencil,
         "Remove" | "Drop…" | "Move to Trash" => I::Trash,
@@ -81,6 +82,11 @@ impl QuarryWindow {
                     }));
                 }
                 if self.state.open_sessions.contains_key(id) {
+                    items.push(("Reconnect", |this, o, w, cx| {
+                        if let DbObject::Connection { id, .. } = o {
+                            this.reconnect_connection(id, w, cx);
+                        }
+                    }));
                     items.push(("Disconnect", |this, o, _, cx| {
                         if let DbObject::Connection { id, name } = o {
                             this.state.disconnect(id);

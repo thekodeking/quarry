@@ -369,6 +369,26 @@ impl QuarryWindow {
         }
     }
 
+    /// Disconnects an open session (if any) and establishes a fresh connection.
+    pub(crate) fn reconnect_connection(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(profile) = self
+            .state
+            .saved_connections
+            .iter()
+            .find(|c| c.id == id)
+            .cloned()
+        else {
+            return;
+        };
+        self.state.disconnect(id);
+        self.connect_profile(profile, window, cx);
+    }
+
     pub(crate) fn connect_profile(
         &mut self,
         mut profile: ConnectionProfile,
@@ -404,7 +424,16 @@ impl QuarryWindow {
                         .tx()
                         .set_manual(this.settings.default_transaction_mode == "manual");
                     this.state
-                        .apply_connection(profile, session, catalog, tunnel);
+                        .apply_connection(profile.clone(), session.clone(), catalog, tunnel);
+                    for tab in &this.state.tabs {
+                        if let Tab::Table { grid, .. } = tab {
+                            grid.update(cx, |t, _| {
+                                if let Some(src) = t.delegate_mut().source.as_mut() {
+                                    src.session = session.clone();
+                                }
+                            });
+                        }
+                    }
                     this.state.add_conn_modal_open = false;
                     this.state.add_conn_feedback = None;
                     this.refocus_root(window, cx);

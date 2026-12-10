@@ -863,9 +863,10 @@ impl QuarryWindow {
                 .size_full()
                 .child(
                     h_flex()
-                        .h(px(CONTROL_H))
+                        .h(px(CONTROL_H + 8.0))
                         .w_full()
                         .px_3()
+                        .gap_2()
                         .border_b_1()
                         .border_color(t.border)
                         .items_center()
@@ -883,10 +884,9 @@ impl QuarryWindow {
                     .size_full()
                     .child(
                         h_flex()
-                            .min_h(px(CONTROL_H + 8.0))
+                            .h(px(CONTROL_H + 8.0))
                             .w_full()
                             .px_3()
-                            .py_1p5()
                             .gap_2()
                             .border_b_1()
                             .border_color(t.border)

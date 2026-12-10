@@ -2134,6 +2134,7 @@ impl DataGrid {
         };
 
         // Toolbar: Zed-quiet icon buttons with DataGrip's operations
+        let is_loading = rs.source.as_ref().is_some_and(|s| s.loading);
         let toolbar = h_flex()
             .h(px(BAR_H))
             .px_3()
@@ -2146,6 +2147,8 @@ impl DataGrid {
                     .icon(IconName::RefreshCw)
                     .ghost()
                     .small()
+                    .loading(is_loading)
+                    .disabled(is_loading)
                     .tooltip(crate::ui::format_keys("Reload (⌘↵ outside the grid)"))
                     .on_click(cx.listener(move |this, _, window, cx| on_refresh(this, window, cx))),
             )
